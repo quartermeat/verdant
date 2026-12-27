@@ -23,6 +23,7 @@ The Warden, checked on 2026-12-27 with a stand-in for the player and Carl's real
 - Alone, with Carl told to stay on the ledge, the stand-in never made the Warden kneel in 134 seconds. Carl kept waiting as asked. In an earlier run he had joined in anyway, and his instructions were corrected.
 - The wave washes the player back to the ledge, and the door leads outside.
 - The owner and Carl beat the Warden on 2026-12-27, about two and a half minutes after its first wind-up in the log, then found no way out: the ledge can't be climbed. v0.4.2 opens a green door at its foot on victory; `-FightExit` walked out through it.
+- The owner reported short kneels: 8 and 2 seconds, because it rose when the first pool refilled. Since v0.4.4 every kneel lasts 20 seconds.
 - Winning gives no reward yet: the Pour ability is agreed but not built.
 - There is no sound anywhere in the game.
 

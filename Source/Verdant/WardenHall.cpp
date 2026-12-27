@@ -25,9 +25,9 @@ namespace
     constexpr int32 Sides = 16;
 
     // The fight. At 18 a second, one person needs 20 s for a pool. Dry time is under two pools' work, so one person can
-    // never dry all three, while two people together get a window of about 24 s.
+    // never dry all three. Once it kneels, the pools wait: every kneel is equally long, however slowly they were drained.
     constexpr float PoolAmount = 360, DrySeconds = 38, PlateAmount = 90, HeartAmount = 450;
-    constexpr float RefillAfter = 3, RefillRate = 25;
+    constexpr float RefillAfter = 3, RefillRate = 25, KneelSeconds = 20;
     constexpr float WalkSeconds = 5, WindSeconds = 4.5f, SlamSeconds = 1.2f, WaveSpeed = 900, WaveHeight = 60;
 
     // Reserved deposits: three pools, four plates, one heart.
@@ -297,7 +297,7 @@ FString AWardenHall::Mood() const
     {
     case EMood::Winding: return TEXT("raising its fists");
     case EMood::Slamming: return TEXT("striking the floor");
-    case EMood::Kneeling: return TEXT("kneeling, helpless");
+    case EMood::Kneeling: return FString::Printf(TEXT("kneeling, helpless for %d s"), FMath::CeilToInt32(FMath::Max(0.f, KneelSeconds - Clock)));
     case EMood::Fallen: return TEXT("fallen");
     default: return TEXT("walking its round");
     }
@@ -380,13 +380,13 @@ void AWardenHall::TickPools(float DeltaSeconds)
     {
         FDeposit& D = All[I];
         if (D.Left < Before[I]) TouchedAt[I] = Now;
-        if (State != EMood::Fallen)
+        if (State != EMood::Fallen && State != EMood::Kneeling)
         {
             if (D.Left <= 0 && DryAt[I] < 0) { DryAt[I] = Now; if (Dry < 3) UE_LOG(LogWarden, Display, TEXT("The %s is dry"), PoolNames[I]); }
             if (DryAt[I] >= 0 && Now - DryAt[I] > DrySeconds)
             {
                 DryAt[I] = -1; D.Left = PoolAmount * 0.3f; TouchedAt[I] = -100;
-                if (State != EMood::Kneeling) Announce(FString::Printf(TEXT("The %s is filling again."), PoolNames[I]));
+                Announce(FString::Printf(TEXT("The %s is filling again."), PoolNames[I]));
             }
             // Left alone, a half-drained pool fills back up, so it can't be saved for later.
             if (D.Left > 0 && Now - TouchedAt[I] > RefillAfter) D.Left = FMath::Min(PoolAmount, D.Left + RefillRate * DeltaSeconds);
@@ -403,7 +403,7 @@ void AWardenHall::TickPools(float DeltaSeconds)
         SetMood(EMood::Kneeling);
         Announce(All[HeartId].Left < HeartAmount ? TEXT("All three pools are dry. The Warden kneels again!") : TEXT("All three pools are dry. The Warden kneels, and its armour can be mined!"));
     }
-    else if (Dry < 3 && State == EMood::Kneeling)
+    else if (State == EMood::Kneeling && Clock > KneelSeconds)
     {
         SetMood(EMood::Walking);
         Announce(TEXT("The water surges back. The Warden rises!"));
@@ -514,7 +514,7 @@ TSharedRef<FJsonObject> AWardenHall::Describe() const
     const TSharedRef<FJsonObject> Pools = MakeShared<FJsonObject>();
     for (int32 I = 0; I < 3; ++I)
         Pools->SetStringField(FString::Printf(TEXT("%s (id %d)"), PoolNames[I], I), All[I].Left > 0 ? FString::Printf(TEXT("%d%% full"), FMath::CeilToInt(100 * All[I].Left / PoolAmount))
-            : State == EMood::Fallen ? FString(TEXT("dry")) : FString::Printf(TEXT("dry, refills in %d s"), FMath::Max(0, FMath::RoundToInt32(DrySeconds - (Now - DryAt[I])))));
+            : State == EMood::Fallen ? FString(TEXT("dry")) : FString::Printf(TEXT("dry, refills in %d s"), FMath::Max(0, FMath::RoundToInt32(State == EMood::Kneeling ? KneelSeconds - Clock : DrySeconds - (Now - DryAt[I])))));
     O->SetObjectField(TEXT("pools"), Pools);
     O->SetStringField(TEXT("you_are"), Carl && InArena(Carl->GetActorLocation()) ? TEXT("on the arena floor") : TEXT("on the safe ledge"));
     O->SetStringField(TEXT("friend_is"), InArena(Player->GetActorLocation()) ? TEXT("on the arena floor") : TEXT("on the safe ledge"));

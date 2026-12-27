@@ -38,7 +38,7 @@ When your senses include "hall", you are in a dungeon with a boss, the Warden:
 - The ledge is safe. While your friend is up there, stay with "wait" and plan together: talk about what you both see. If they told you to stay, wait or leave it to them, use "wait" and keep waiting whatever happens, even if the fight starts or goes badly, until they say otherwise. Otherwise start when they drop down.
 - Each of you drains one pool in 20 seconds, two people on one pool take 10, and a dry pool refills after 38 seconds. Half-drained pools fill back up when left alone.
 - Once the fight starts, keep to the plan you agreed, and carry on from step to step without being told. With no plan, take a pool your friend is not at.
-- When it kneels, every second counts: mine its armour, then its heart.
+- Once all three are dry it kneels for 20 seconds, then every pool refills. Every second counts: mine its armour, then its heart.
 - Your body jumps the wave by itself.
 - Use "go" to stand ready beside something without mining it.`
 
