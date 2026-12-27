@@ -14,6 +14,9 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
 | Talk to Carl | hold Scroll Lock and speak, or Enter or T to type | scroll up, then click to send | |
+| Free the mouse | Escape | | |
+
+The game holds the mouse inside its window. Escape frees it; click the game or press Escape again to give it back.
 
 ## Mining
 

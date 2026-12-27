@@ -9,10 +9,33 @@
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/SCompoundWidget.h"
 #include "Companion.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 #include "WardenHall.h"
+
+/** An invisible sheet over the game. A click or Escape asks for the mouse back. */
+class SMouseVeil : public SCompoundWidget
+{
+public:
+    SLATE_BEGIN_ARGS(SMouseVeil) {}
+        SLATE_EVENT(FSimpleDelegate, OnGrab)
+    SLATE_END_ARGS()
+    void Construct(const FArguments& Args) { OnGrab = Args._OnGrab; SetCursor(EMouseCursor::Default); }
+    virtual bool SupportsKeyboardFocus() const override { return true; }
+    virtual FReply OnMouseButtonDown(const FGeometry&, const FPointerEvent&) override { return FReply::Handled(); }
+    // On release, so the button isn't still held when play resumes.
+    virtual FReply OnMouseButtonUp(const FGeometry&, const FPointerEvent&) override { OnGrab.ExecuteIfBound(); return FReply::Handled(); }
+    virtual FReply OnKeyDown(const FGeometry&, const FKeyEvent& E) override
+    {
+        if (E.GetKey() != EKeys::Escape || E.IsRepeat()) return FReply::Unhandled();
+        OnGrab.ExecuteIfBound();
+        return FReply::Handled();
+    }
+private:
+    FSimpleDelegate OnGrab;
+};
 
 AVerdantHUD::AVerdantHUD() { PrimaryActorTick.bCanEverTick = true; }
 
@@ -21,6 +44,7 @@ ACompanion* AVerdantHUD::GetCarl() const { return Cast<ACompanion>(UGameplayStat
 void AVerdantHUD::EndPlay(const EEndPlayReason::Type Reason)
 {
     CloseChat();
+    GrabMouse();
     Super::EndPlay(Reason);
 }
 
@@ -46,6 +70,8 @@ void AVerdantHUD::OpenChat(bool bVoice)
     PlayerOwner->FlushPressedKeys();
     FInputModeUIOnly Mode;
     Mode.SetWidgetToFocus(Box);
+    // The click that sends must not land on another window.
+    Mode.SetLockMouseToViewportBehavior(Veil ? EMouseLockMode::DoNotLock : EMouseLockMode::LockAlways);
     PlayerOwner->SetInputMode(Mode);
 }
 
@@ -54,6 +80,26 @@ void AVerdantHUD::CloseChat()
     if (!Panel) return;
     if (GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Panel.ToSharedRef());
     Panel.Reset(); Box.Reset();
+    if (!PlayerOwner) return;
+    if (Veil) PlayerOwner->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Veil).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+    else PlayerOwner->SetInputMode(FInputModeGameOnly());
+}
+
+void AVerdantHUD::FreeMouse()
+{
+    if (Veil || !GEngine->GameViewport) return;
+    bGrab = false;
+    SAssignNew(Veil, SMouseVeil).OnGrab_Lambda([this] { bGrab = true; });
+    GEngine->GameViewport->AddViewportWidgetContent(Veil.ToSharedRef(), 5);
+    PlayerOwner->FlushPressedKeys();
+    PlayerOwner->SetInputMode(FInputModeUIOnly().SetWidgetToFocus(Veil).SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock));
+}
+
+void AVerdantHUD::GrabMouse()
+{
+    if (!Veil) return;
+    if (GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Veil.ToSharedRef());
+    Veil.Reset(); bGrab = false;
     if (PlayerOwner) PlayerOwner->SetInputMode(FInputModeGameOnly());
 }
 
@@ -80,6 +126,8 @@ void AVerdantHUD::Tick(float DeltaSeconds)
     }
     if (!Panel)
     {
+        if (bGrab) { GrabMouse(); return; }
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape)) { FreeMouse(); return; }
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) || PlayerOwner->WasInputKeyJustPressed(EKeys::T) || PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp)) OpenChat(false);
         return;
     }
@@ -125,6 +173,8 @@ void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
     if (Carl.OwesReply() && Carl.IsAwake()) Add(TEXT("Carl is thinking..."), Voice * 0.8f);
     if (bListening) Add(TEXT("Listening..."), Hint);
     else if (Carl.Chat.IsEmpty() && Now < 45) Add(TEXT("Talk to Carl: hold Scroll Lock and speak, or scroll up or press Enter to type."), Hint);
+    if (Veil && !Panel) Add(TEXT("Mouse free. Click here to play."), Hint);
+    else if (Now < 45) Add(TEXT("Press Escape to free the mouse."), Hint);
     float Y = Canvas->ClipY - 55 * Unit - Rows.Num() * 20 * Unit;
     float Broad = 0;
     for (const FRow& Row : Rows) { float W, H; GetTextSize(Row.Text, W, H, Font, Unit); Broad = FMath::Max(Broad, W); }

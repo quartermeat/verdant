@@ -12,16 +12,22 @@ public:
     virtual void DrawHUD() override;
     virtual void Tick(float DeltaSeconds) override;
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
-    bool IsTyping() const { return Panel.IsValid(); }
+    /** True while the chat box is open or the mouse is free, when input must not move the player. */
+    bool IsTyping() const { return Panel.IsValid() || Veil.IsValid(); }
 
 private:
     class ACompanion* GetCarl() const;
     void OpenChat(bool bVoice);
     void CloseChat();
+    void FreeMouse();
+    void GrabMouse();
     void DrawChat(const class ACompanion& Carl, UFont* Font, float Unit);
 
     TSharedPtr<class SWidget> Panel;
     TSharedPtr<class SEditableTextBox> Box;
+    /** Covers the game while the mouse is free, so the click that grabs it again does nothing else. */
+    TSharedPtr<class SWidget> Veil;
+    bool bGrab = false;
     /** Set by the text box and carried out in Tick, because closing destroys the box. */
     bool bSend = false, bCancel = false;
     bool bByVoice = false, bListening = false, bVoiceBusy = false;
