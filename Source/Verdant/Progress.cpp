@@ -45,7 +45,7 @@ void FProgress::Load()
     const TCHAR* Line = FCommandLine::Get();
     if (!FParse::Value(Line, TEXT("-SaveFile="), Path))
     {
-        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
         Path = FPaths::ProjectSavedDir() / TEXT("progress.json");
     }
     FString Text;
@@ -62,6 +62,7 @@ void FProgress::Load()
     bNew = false;
     ReadList(*O, TEXT("skills"), Skills);
     ReadList(*O, TEXT("open_gates"), Gates);
+    ReadList(*O, TEXT("beaten"), Beaten);
     ReadAmounts(*O, TEXT("pack"), Pack);
     ReadAmounts(*O, TEXT("carl_pack"), CarlPack);
     bool bPour = false;
@@ -74,6 +75,7 @@ void FProgress::Save()
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
     O->SetArrayField(TEXT("skills"), List(Skills));
     O->SetArrayField(TEXT("open_gates"), List(Gates));
+    O->SetArrayField(TEXT("beaten"), List(Beaten));
     O->SetObjectField(TEXT("pack"), Amounts(Pack));
     O->SetObjectField(TEXT("carl_pack"), Amounts(CarlPack));
     FString Text;

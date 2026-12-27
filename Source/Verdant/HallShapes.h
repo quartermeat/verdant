@@ -1,4 +1,5 @@
 #pragma once
+#include "Components/StaticMeshComponent.h"
 #include "PlantShapes.h"
 
 /** Stone pieces shared by every dungeon. */
@@ -51,5 +52,20 @@ namespace HallShapes
         FShape S;
         for (int32 I = 0; I < 32; ++I) S.Tri(FVector::ZeroVector, Round(I * 11.25f, Radius, 0), Round((I + 1) * 11.25f, Radius, 0), FVector::UpVector, Color, 0, 0, 0);
         return S;
+    }
+    /** A stone bowl to pour into. */
+    inline FShape BowlShape(float R)
+    {
+        FShape S;
+        Turned(S, FVector::ZeroVector, {{-60, R * 0.75f}, {20, R * 0.8f}, {55, R}, {62, R * 0.95f}, {58, R * 0.82f}, {12, R * 0.6f}, {10, 1}}, 16, PaleStone);
+        return S;
+    }
+    /** Sets the water in a bowl; it widens as it rises, as the bowl does. */
+    inline void Fill(UStaticMeshComponent* Water, const FVector& Bowl, float Full)
+    {
+        const float Wide = 0.72f + 0.24f * Full;
+        Water->SetVisibility(Full > 0);
+        Water->SetWorldLocation(Bowl + FVector(0, 0, 14 + 40 * Full));
+        Water->SetWorldScale3D(FVector(Wide, Wide, 1));
     }
 }

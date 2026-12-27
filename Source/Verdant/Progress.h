@@ -5,6 +5,8 @@
 struct FProgress
 {
     TSet<FString> Skills;
+    /** Bosses won over, by name. */
+    TSet<FString> Beaten;
     /** Gates that stay open, by dungeon name. */
     TSet<FString> Gates;
     TMap<FString, float> Pack, CarlPack;

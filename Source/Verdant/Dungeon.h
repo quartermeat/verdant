@@ -23,6 +23,12 @@ public:
     virtual FVector Clamp(const FVector& P) const { return P; }
     /** Where Carl should walk to get as near to this point as he safely can. */
     virtual FVector Reachable(const FVector& P) const { return P; }
+    /** The next point to walk to on the way there, around whatever stands between. */
+    virtual FVector Around(const FVector& From, const FVector& To) const { return To; }
+    /** The spring in this room that refills what a basin takes, or INDEX_NONE. Carl then keeps pouring by himself. */
+    virtual int32 SpringFor(int32 Basin) const { return INDEX_NONE; }
+    /** Where Carl should pour next, by reflex. INDEX_NONE when there is nothing left to fill. */
+    virtual int32 NextPour(int32 Current) const { return Current; }
     /** What Carl senses in here. */
     virtual TSharedRef<FJsonObject> Describe() const { return MakeShared<FJsonObject>(); }
 
@@ -36,6 +42,11 @@ public:
 protected:
     void Announce(const FString& Text);
     void Send(class ACharacter* Who, const FVector& To, float Yaw);
+    /** A sealed gate in the ring, with the basin that opens it for good. Wants names its liquid, or is empty for any. */
+    void BuildGate(const FVector2D& Place, int32 Basin, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow);
+    /** True when the player walks in. Says Hint when they come near while it is sealed. */
+    bool TickGate(const TCHAR* Hint);
+    bool IsOpen() const { return bOpen; }
     /** Finds the player and Carl. False until the player is here. */
     bool FindPeople();
     UStaticMeshComponent* Part(const struct FShape& Shape, const TCHAR* Material, USceneComponent* Parent);
@@ -45,4 +56,14 @@ protected:
     UPROPERTY() TObjectPtr<APlanetWorld> Planet;
     UPROPERTY() TObjectPtr<class ACharacter> Player;
     UPROPERTY() TObjectPtr<ACompanion> Carl;
+
+private:
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> DarkVeil;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> LitVeil;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> GateWater;
+    FVector BasinAt = FVector::ZeroVector;
+    FVector2D GateAt = FVector2D::ZeroVector;
+    FString GateKey;
+    int32 GateId = INDEX_NONE;
+    bool bOpen = false, bNear = false;
 };

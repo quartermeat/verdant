@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -36,6 +36,15 @@ Pour and the Cistern, checked on 2026-12-27 with a stand-in for the player and C
 - Not tested: pouring Nectar or Mercuria.
 - My choices, for the owner to judge: no boss in this small one, the stones and the leak.
 - v0.8.0: skills, the opened gate and both packs came back after a relaunch, a v0.7 save was converted, and a broken save was moved aside. Not tested: the new screen by eye.
+
+The Husk, checked on 2026-12-27 with a stand-in for the player and Carl's real model:
+
+- Together they won in three rounds, 98 and 102 seconds after it woke. The stand-in never misses a jump, so a person will take longer.
+- Alone, the stand-in never had more than two roots pinned at once in about two minutes.
+- The arm rises beside the Husk in plain view and throws a standing player back to the ledge, and the way out works after a win.
+- The owner pictures the gates as "a stonehenge of dungeons", and said "Do it" to standing this gate in the ring and building this fight.
+- Winning is remembered in the save as `beaten: husk`, but gives nothing yet: Set is not built.
+- Not tested: a person playing it, and whether the arm is fair to see coming.
 
 Carl, checked on 2026-12-27:
 
@@ -71,7 +80,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. [DUNGEON-2.md](DUNGEON-2.md) is a draft for the owner to judge; nothing in it is approved.
+3. The owner plays the Husk. Then Set, and the other rooms of [DUNGEON-2.md](DUNGEON-2.md), which are not approved yet.
 4. Give the solids and gases a use.
 
 ## Other changes today

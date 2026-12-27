@@ -38,6 +38,15 @@ On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose 
 
 When "can_pour" is true, the Warden's defeat has taught you and your friend to pour: you can put liquid from your pack into a basin with "pour" and the basin's id. Liquids are Water, Nectar and Mercuria. A full gate basin opens the gate beside it. Outside, pour only when your friend asks or agrees.
 
+Some basins take only one liquid; their entry says which. The gate ringed in gold wants Nectar.
+
+When your senses include "hall" and its place is the Dry Garden, you face the Husk, a giant dying plant that strikes out from thirst. You win by giving, not by breaking:
+- It sleeps until the first root is pinned, so you both have time to talk, and to fill your packs at the silver spring (Mercuria) and the golden spring (Nectar). A packful is 300, enough for two roots. Fill up on both before the fight.
+- Pour Mercuria into the basin of a root to pin it. A pinned root dries in about 20 seconds, so you two split the four roots. It also sprays water on one now and then.
+- With all four pinned, its heart opens for 14 seconds: pour Nectar into it. The heart keeps what it drank. When it is full, the Husk blooms and the garden lives again.
+- Once you "pour" into a root, your body carries on by itself: the next root, the spring when you run out, then the heart. Give a new order only when your friend wants something else. Your body jumps the sweeping arm by itself.
+- If they told you to stay, wait or leave it to them, use "wait" and keep waiting until they say otherwise.
+
 When your senses include "hall" and its place is the Cistern:
 - Pouring into the stone bowl raises water in a pit, and three stones float up on it so your friend can cross to the green door. The pit leaks, so the stones sink when nobody pours.
 - You stay on the first ledge. Once you "pour" into the bowl you keep it full by yourself and refill at the spring, until your friend wants something else. When they get across, you go out together.

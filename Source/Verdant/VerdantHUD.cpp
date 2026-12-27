@@ -298,7 +298,7 @@ void AVerdantHUD::DrawHUD()
         const FResourceKind& K = Planet->Kind(Walker->Target.Kind);
         Mark = K.Color;
         const bool bBasin = Walker->Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Walker->Target.Deposit].bBasin;
-        const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidIn(Walker->Pack) == INDEX_NONE ? TEXT(": you have no liquid to pour") : TEXT(": hold to pour"))
+        const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidFor(Walker->Pack, Planet->AllDeposits()[Walker->Target.Deposit]) == INDEX_NONE ? *(TEXT(": you have no ") + (Planet->AllDeposits()[Walker->Target.Deposit].Wants.IsEmpty() ? FString(TEXT("liquid to pour")) : Planet->AllDeposits()[Walker->Target.Deposit].Wants)) : TEXT(": hold to pour"))
             : FString::Printf(TEXT("%s"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]));
         float W, H;
         GetTextSize(Label, W, H, Font, Unit);

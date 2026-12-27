@@ -24,6 +24,7 @@
 #include "Wanderer.h"
 #include "WardenHall.h"
 #include "Cistern.h"
+#include "Garden.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVerdant, Log, All);
 
@@ -56,7 +57,7 @@ namespace
         return Sum;
     }
     // Nothing grows in front of the dungeon.
-    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), ACistern::GatePlace()) < 750; }
+    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), ACistern::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), AGarden::GatePlace()) < 750; }
     FString ConfigPath() { return FPaths::ProjectDir() / TEXT("World/planet.json"); }
 }
 
@@ -462,7 +463,7 @@ float APlanetWorld::Mine(const FMineTarget& Target, float DeltaSeconds)
     if (Target.Deposit == INDEX_NONE) return Bite;
     FDeposit& D = Deposits[Target.Deposit];
     if (D.bBasin) return 0;
-    const float Taken = FMath::Min(Bite, D.Left);
+    const float Taken = FMath::Min(Bite * D.Flow, D.Left);
     D.Left -= Taken;
     if (Target.Deposit < DungeonDeposits) return Taken;
     if (D.Left <= 0) D.RegrowAt = GetWorld()->GetTimeSeconds() + RegrowSeconds;
@@ -484,10 +485,16 @@ int32 APlanetWorld::LiquidIn(const TMap<FString, float>& Pack) const
     return Best;
 }
 
+int32 APlanetWorld::LiquidFor(const TMap<FString, float>& Pack, const FDeposit& Basin) const
+{
+    if (Basin.Wants.IsEmpty()) return LiquidIn(Pack);
+    return Pack.FindRef(Basin.Wants) >= 0.5f ? KindNamed(Basin.Wants) : INDEX_NONE;
+}
+
 int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds)
 {
     FDeposit& D = Deposits[Basin];
-    const int32 Liquid = LiquidIn(Pack);
+    const int32 Liquid = LiquidFor(Pack, D);
     if (!CanPour() || !D.bBasin || D.bLocked || Liquid == INDEX_NONE || D.Left >= D.Full) return INDEX_NONE;
     float& Has = Pack[Kinds[Liquid].Name];
     const float Moved = FMath::Min3(PourSpeed() * DeltaSeconds, Has, D.Full - D.Left);

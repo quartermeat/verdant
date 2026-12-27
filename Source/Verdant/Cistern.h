@@ -20,20 +20,17 @@ public:
     virtual bool Holds(const FVector& P) const override;
     virtual FVector Clamp(const FVector& P) const override;
     virtual FVector Reachable(const FVector& P) const override;
+    virtual int32 SpringFor(int32 Basin) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
 
 private:
     void Reset();
     void Enter();
     void Leave();
-    void TickGate();
     void TickPit(float DeltaSeconds);
     void Test(float DeltaSeconds);
     float Level() const;
 
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> DarkVeil;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> LitVeil;
-    UPROPERTY() TObjectPtr<UStaticMeshComponent> GateWater;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> BowlWater;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> SpringWater;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> PitWater;
@@ -41,7 +38,6 @@ private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Stones;
     UPROPERTY() TArray<TObjectPtr<UBoxComponent>> StoneBlocks;
 
-    FVector BasinAt = FVector::ZeroVector;
-    bool bOpen = false, bNear = false, bRaised = false, bCrossed = false;
+    bool bRaised = false, bCrossed = false;
     float TestClock = -1;
 };

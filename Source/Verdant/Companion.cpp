@@ -200,7 +200,7 @@ void ACompanion::Tick(float DeltaSeconds)
     if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
 
     if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
-    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && !(Order == EOrder::Pour && Deposit == APlanetWorld::Bowl) && (TimeLeft -= DeltaSeconds) <= 0)
+    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && !(Order == EOrder::Pour && ADungeon::At(GetWorld(), GetActorLocation())) && (TimeLeft -= DeltaSeconds) <= 0)
         Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
 
     if (Order == EOrder::Walk)
@@ -230,6 +230,7 @@ void ACompanion::Tick(float DeltaSeconds)
                 UE_LOG(LogCarl, Display, TEXT("Goes on to the %s"), *Planet->NameOf(All[Next]));
             }
         }
+        else if (Gathered >= Packful && All[Deposit].Flow > 1) Finish(FString::Printf(TEXT("Took a packful from the %s."), *Planet->NameOf(All[Deposit])));
         else if (bSpent)
         {
             const FString Name = All.IsValidIndex(Deposit) ? Planet->NameOf(All[Deposit]) : FString(TEXT("deposit"));
@@ -252,28 +253,41 @@ void ACompanion::Tick(float DeltaSeconds)
 bool ACompanion::InReach(int32 Id) const
 {
     if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation())) return Id >= Room->FirstId && Id < Room->EndId;
-    return Id == APlanetWorld::GateBasin || Id >= APlanetWorld::DungeonDeposits;
+    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id >= APlanetWorld::DungeonDeposits;
 }
 
 void ACompanion::TickPour(float DeltaSeconds)
 {
     const TArray<FDeposit>& All = Planet->AllDeposits();
-    const FDeposit& Basin = All[Deposit];
     const float Near = Planet->ToolReach() * 0.45f;
-    // The Cistern's bowl leaks, so he stays with it, and tops himself up at the spring by reflex.
-    const bool bKeep = Deposit == APlanetWorld::Bowl;
-    if (!bKeep && Basin.Left >= Basin.Full) { Finish(FString::Printf(TEXT("The %s is full."), *Planet->NameOf(Basin))); return; }
-    const int32 Liquid = Planet->LiquidIn(Pack);
-    if (Liquid == INDEX_NONE && !bKeep) { Finish(TEXT("You have no liquid left to pour. Mine some first.")); return; }
-    if (Liquid == INDEX_NONE) bRefilling = true;
+    // In a dungeon he keeps at it by reflex: on to the next basin that needs him, and back to the spring when he runs out.
+    const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation());
+    if (Room)
+    {
+        const int32 Next = Room->NextPour(Deposit);
+        if (Next == INDEX_NONE) { Finish(TEXT("There is nothing left to fill.")); return; }
+        if (Next != Deposit)
+        {
+            Deposit = Next; bRefilling = false; Doing = TEXT("pouring into the ") + Planet->NameOf(All[Next]);
+            UE_LOG(LogCarl, Display, TEXT("Goes on to the %s"), *Planet->NameOf(All[Next]));
+        }
+    }
+    const FDeposit& Basin = All[Deposit];
+    const int32 Spring = Room ? Room->SpringFor(Deposit) : INDEX_NONE, Liquid = Planet->LiquidFor(Pack, Basin);
+    if (Spring == INDEX_NONE)
+    {
+        if (Basin.Left >= Basin.Full) { Finish(FString::Printf(TEXT("The %s is full."), *Planet->NameOf(Basin))); return; }
+        if (Liquid == INDEX_NONE) { Finish(Basin.Wants.IsEmpty() ? FString(TEXT("You have no liquid left to pour. Mine some first.")) : FString::Printf(TEXT("You have no %s left to pour. Mine some first."), *Basin.Wants)); return; }
+    }
+    else if (Liquid == INDEX_NONE) bRefilling = true;
     if (bRefilling)
     {
-        if (Pack.FindRef(TEXT("Water")) > 120 || (All[APlanetWorld::Spring].Left <= 0 && Liquid != INDEX_NONE)) bRefilling = false;
-        else if (WalkToward(All[APlanetWorld::Spring].Place.GetLocation(), Near, DeltaSeconds) && All[APlanetWorld::Spring].Left > 0) UseTool(APlanetWorld::Spring, DeltaSeconds);
+        if (Pack.FindRef(Planet->Kind(All[Spring].Kind).Name) >= (All[Spring].Flow > 1 ? Packful : 120)) bRefilling = false;
+        else if (WalkToward(All[Spring].Place.GetLocation(), Near, DeltaSeconds) && All[Spring].Left > 0) UseTool(Spring, DeltaSeconds);
         return;
     }
     if (!WalkToward(Basin.Place.GetLocation(), Near, DeltaSeconds)) return;
-    if (Planet->Pour(Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 50), Planet->Kind(Liquid).Color);
+    if (Planet->Pour(Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 70 * Basin.Place.GetScale3D().X), Planet->Kind(Liquid).Color);
 }
 
 int32 ACompanion::NextInFight()
@@ -316,7 +330,7 @@ bool ACompanion::WalkToward(const FVector& Wanted, float Near, float DeltaSecond
     // Indoors the floor is flat, so only outdoor ground needs reading.
     if (Room)
     {
-        const FVector D = FRotator(0, Way.Rotation().Yaw + (Dodge > 0 ? DodgeAngle : 0), 0).Vector();
+        const FVector D = FRotator(0, (Room->Around(Here, To) - Here).Rotation().Yaw + (Dodge > 0 ? DodgeAngle : 0), 0).Vector();
         AddMovementInput(D);
         Face(D);
         return false;
@@ -393,7 +407,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
             E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
             E->SetStringField(TEXT("name"), Planet->NameOf(D));
-            E->SetStringField(TEXT("state"), D.bBasin ? FString::Printf(TEXT("basin to pour into, %d%% full"), FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
+            E->SetStringField(TEXT("state"), D.bBasin ? FString::Printf(TEXT("basin to pour %s into, %d%% full"), D.Wants.IsEmpty() ? TEXT("any liquid") : *D.Wants, FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
             E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
             E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
             E->SetNumberField(TEXT("amount"), FMath::RoundToInt(D.Left));
@@ -496,7 +510,9 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         const TArray<FDeposit>& All = Planet->AllDeposits();
         if (!Planet->CanPour()) return Refuse(TEXT("you can not pour yet: the Warden holds that ability"));
         if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || !InReach(int32(Id)) || !All[int32(Id)].bBasin) return Refuse(TEXT("no basin has that id"));
-        if (Id != APlanetWorld::Bowl && Planet->LiquidIn(Pack) == INDEX_NONE) return Refuse(TEXT("you have no liquid to pour: mine some first"));
+        const FDeposit& Basin = All[int32(Id)];
+        if (Basin.bLocked) return Refuse(TEXT("it is shut: the Husk's heart opens only while all four roots are pinned"));
+        if (!Room && Planet->LiquidFor(Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
         Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
         Doing = TEXT("pouring into the ") + Planet->NameOf(All[Deposit]);
     }

@@ -64,6 +64,8 @@ private:
     void TickPour(float DeltaSeconds);
     /** Whether he can walk to this deposit from where he is: each dungeon room keeps its own. */
     bool InReach(int32 Id) const;
+    /** What he takes from a dungeon spring before he stops. */
+    static constexpr float Packful = 300;
 
     class AWardenHall* GetHall();
     UPROPERTY() TObjectPtr<AWardenHall> Hall;

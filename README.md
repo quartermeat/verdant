@@ -51,9 +51,23 @@ A second gate stands to the left of the Warden's, sealed, with a dry basin besid
 
 There is no boss here. The numbers are at the top of `Source/Verdant/Cistern.cpp`. `-CisternTest` plays your part with Carl. Add `-nullrhi -CarlPort=8778`, and start his mind with `VERDANT_PORT=8778`, to test beside a running game without using the graphics card.
 
+## The Dry Garden
+
+![The Husk in bloom](docs/husk.png)
+
+The third gate of the ring stands to the right of the Warden's. Its basin has a gold rim and takes only Nectar. Below sleeps the Husk, a giant dying plant that you win over by filling it.
+
+- It sleeps until the first root is pinned, so there is time to look around, talk to Carl, and fill up at the silver spring (Mercuria) and the golden spring (Nectar).
+- Pour Mercuria into the basin of each of its four roots. A pinned root dries in 20 seconds, so you and Carl need to split them.
+- While all four are pinned its heart opens for 14 seconds. Pour in Nectar; it keeps what it drank.
+- It sweeps the floor with a thorned arm. Jump it, or it throws you back to the ledge. It also washes one root with water now and then.
+- When its heart is full it blooms, the garden comes back to life, and a green door opens below the ledge.
+
+A basin takes what it needs by itself, so there is no liquid to select. The numbers are at the top of `Source/Verdant/Garden.cpp`. For testing, `-GardenTest` plays your part with Carl, `-GardenSolo` tries it alone, and `-GardenBloom` wins at once.
+
 ## The save, and the quiet screen
 
-The game remembers your skills, opened gates and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
+The game remembers your skills, opened gates, bosses won over and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
 
 None of this is listed on screen. A pack amount appears for three seconds when it changes, Carl's name shows only when he is more than 15 m away or asleep, and the opening hints show only when there is no save. To know what you have, ask Carl.
 

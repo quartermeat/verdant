@@ -1,5 +1,6 @@
 #include "Cistern.h"
 #include "Companion.h"
+#include "Garden.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/PointLightComponent.h"
@@ -28,20 +29,6 @@ namespace
     constexpr float StoneX[] = {-330, 0, 330}, StoneHalf = 95;
     const FLinearColor WaterBlue(0.1f, 0.5f, 1, 0.16f);
 
-    FShape BowlShape(float R)
-    {
-        FShape S;
-        Turned(S, FVector::ZeroVector, {{-60, R * 0.75f}, {20, R * 0.8f}, {55, R}, {62, R * 0.95f}, {58, R * 0.82f}, {12, R * 0.6f}, {10, 1}}, 16, PaleStone);
-        return S;
-    }
-    /** Sets the water in a bowl; it widens as it rises, as the bowl does. */
-    void Fill(UStaticMeshComponent* Water, const FVector& Bowl, float Full)
-    {
-        const float Wide = 0.72f + 0.24f * Full;
-        Water->SetVisibility(Full > 0);
-        Water->SetWorldLocation(Bowl + FVector(0, 0, 14 + 40 * Full));
-        Water->SetWorldScale3D(FVector(Wide, Wide, 1));
-    }
     FShape StoneShape()
     {
         FShape S;
@@ -69,6 +56,7 @@ FVector ACistern::Reachable(const FVector& P) const
     return Middle + FVector(FMath::Clamp(D.X, 120.0 - HalfLong, -PitHalf - 110.0), FMath::Clamp(D.Y, 120.0 - HalfWide, HalfWide - 120.0), D.Z);
 }
 
+int32 ACistern::SpringFor(int32 Basin) const { return APlanetWorld::Spring; }
 float ACistern::Level() const { return Planet->AllDeposits()[APlanetWorld::Bowl].Left / PitFull; }
 
 void ACistern::BeginPlay()
@@ -109,23 +97,7 @@ void ACistern::BeginPlay()
         StoneBlocks.Add(Block(Middle + FVector(StoneX[I], 0, -PitDeep), FVector(StoneHalf, StoneHalf, 25)));
     }
 
-    // Outside: the gate, its basin, and the light that wakes in it.
-    const FVector2D G = GatePlace();
-    const FVector GateAt(G.X, G.Y, Planet->HeightAt(G.X, G.Y));
-    const FRotator Facing(0, (-GateAt).Rotation().Yaw, 0);
-    DarkVeil = Part(Doorway(FLinearColor(0.03f, 0.04f, 0.06f, 0)), TEXT("M_Glow"), RootComponent);
-    LitVeil = Part(Doorway(FLinearColor(0.2f, 0.6f, 1, 1)), TEXT("M_Glow"), RootComponent);
-    for (UStaticMeshComponent* Veil : {DarkVeil.Get(), LitVeil.Get()}) Veil->SetWorldLocationAndRotation(GateAt, Facing);
-    BasinAt = GateAt + Facing.RotateVector(FVector(240, 330, 0));
-    BasinAt.Z = Planet->HeightAt(BasinAt.X, BasinAt.Y) + 20;
-    Part(BowlShape(150), TEXT("M_Ground"), RootComponent)->SetWorldLocation(BasinAt);
-    GateWater = Part(Disc(WaterBlue, 125), TEXT("M_Glow"), RootComponent);
-
-    TArray<FDeposit>& All = Planet->DepositsForDungeon();
-    FDeposit& Basin = All[APlanetWorld::GateBasin];
-    Basin.Label = TEXT("gate basin"); Basin.bBasin = true; Basin.Full = GateFull; Basin.Left = 0;
-    if ((bOpen = Planet->Progress.Gates.Contains(TEXT("cistern")))) Basin.Left = Basin.Full;
-    Basin.Place = FTransform(FQuat::Identity, BasinAt, FVector(1.1f));
+    BuildGate(GatePlace(), APlanetWorld::GateBasin, TEXT("cistern"), TEXT(""), GateFull, FLinearColor(0.2f, 0.6f, 1, 1));
     Reset();
     if (FParse::Param(FCommandLine::Get(), TEXT("CisternTest"))) { TestClock = 0; Planet->Progress.Skills.Add(TEXT("pour")); }
 }
@@ -157,7 +129,8 @@ void ACistern::Leave()
     bInside = false;
     Planet->SetIndoors(false);
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 520;
-    const float Yaw = FVector(bCrossed ? -G : G, 0).Rotation().Yaw;
+    // After crossing you come out facing the next gate of the ring.
+    const float Yaw = FVector(bCrossed ? AGarden::GatePlace() - G : G, 0).Rotation().Yaw;
     Send(Player, FVector(G, Planet->HeightAt(G.X, G.Y) + 120), Yaw);
     if (Carl) { Send(Carl, FVector(G.X + 40, G.Y + 230, Planet->HeightAt(G.X + 40, G.Y + 230) + 120), Yaw); Carl->Interrupt(TEXT("You and your friend are back outside.")); }
 }
@@ -167,7 +140,7 @@ void ACistern::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
     if (TestClock >= 0) Test(DeltaSeconds);
-    if (!bInside) { TickGate(); return; }
+    if (!bInside) { if (TickGate(TEXT("A sealed gate and a dry basin."))) Enter(); return; }
     TickPit(DeltaSeconds);
 
     const FVector P = Player->GetActorLocation() - Middle;
@@ -178,25 +151,6 @@ void ACistern::Tick(float DeltaSeconds)
         Leave();
     }
     else if (P.X < -HalfLong + 210 && FMath::Abs(P.Y - 60) < 170) Leave();
-}
-
-void ACistern::TickGate()
-{
-    FDeposit& Basin = Planet->DepositsForDungeon()[APlanetWorld::GateBasin];
-    Basin.bLocked = !Planet->CanPour();
-    Basin.Kind = Planet->KindNamed(TEXT("Water"));
-    const float Full = Basin.Left / Basin.Full;
-    Fill(GateWater, BasinAt, Full);
-    if (!bOpen && Full >= 1) { bOpen = true; Planet->Progress.Gates.Add(TEXT("cistern")); Announce(TEXT("The basin is full. The gate wakes!")); }
-    DarkVeil->SetVisibility(!bOpen); LitVeil->SetVisibility(bOpen);
-
-    const FVector P = Player->GetActorLocation();
-    const float Away = FVector2D::Distance(FVector2D(P), GatePlace());
-    if (P.Z > Middle.Z - 5000) return;
-    if (bOpen && Away < 170) { Enter(); return; }
-    // Said once each time the player walks up, not while they stand there.
-    if (!bNear && Away < 800 && !bOpen) Announce(Planet->CanPour() ? TEXT("A dry basin. Aim at it and hold the mining button to pour.") : TEXT("A sealed gate and a dry basin. You have no way to fill it yet."));
-    bNear = Away < (bNear ? 1000 : 800);
 }
 
 void ACistern::TickPit(float DeltaSeconds)
@@ -286,7 +240,7 @@ void ACistern::Test(float DeltaSeconds)
         Walker->bAutoMine = true;
     };
     const auto Go = [&](const FVector& To) { Walker->bAutoMine = false; PC->SetControlRotation((To - Here).GetSafeNormal2D().Rotation()); Player->AddMovementInput((To - Here).GetSafeNormal2D()); };
-    if (!bInside) { if (bOpen) Go(FVector(GatePlace(), Here.Z)); else Use(APlanetWorld::GateBasin); return; }
+    if (!bInside) { if (IsOpen()) Go(FVector(GatePlace(), Here.Z)); else Use(APlanetWorld::GateBasin); return; }
 
     static float Entered = -1;
     if (Entered < 0) Entered = TestClock;

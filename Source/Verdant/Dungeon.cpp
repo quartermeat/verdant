@@ -8,6 +8,7 @@
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HallShapes.h"
 #include "Kismet/GameplayStatics.h"
 #include "PlanetWorld.h"
 #include "PlantShapes.h"
@@ -96,3 +97,48 @@ void ADungeon::Send(ACharacter* Who, const FVector& To, float Yaw)
     }
 }
 
+void ADungeon::BuildGate(const FVector2D& Place, int32 Id, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow)
+{
+    GateAt = Place; GateKey = Key; GateId = Id;
+    const FVector Foot(Place.X, Place.Y, Planet->HeightAt(Place.X, Place.Y));
+    const FRotator Facing(0, (-Foot).Rotation().Yaw, 0);
+    DarkVeil = Part(HallShapes::Doorway(FLinearColor(0.03f, 0.04f, 0.06f, 0)), TEXT("M_Glow"), RootComponent);
+    LitVeil = Part(HallShapes::Doorway(Glow), TEXT("M_Glow"), RootComponent);
+    for (UStaticMeshComponent* Veil : {DarkVeil.Get(), LitVeil.Get()}) Veil->SetWorldLocationAndRotation(Foot, Facing);
+    BasinAt = Foot + Facing.RotateVector(FVector(240, 330, 0));
+    BasinAt.Z = Planet->HeightAt(BasinAt.X, BasinAt.Y) + 20;
+    Part(HallShapes::BowlShape(150), TEXT("M_Ground"), RootComponent)->SetWorldLocation(BasinAt);
+    FLinearColor Liquid = Glow; Liquid.A = 0.16f;
+    GateWater = Part(HallShapes::Disc(Liquid, 125), TEXT("M_Glow"), RootComponent);
+    if (*Wants)
+    {
+        // The rim shows which liquid it wants.
+        FShape Ring;
+        HallShapes::Turned(Ring, FVector::ZeroVector, {{58, 158}, {70, 156}, {71, 138}, {60, 136}}, 24, FLinearColor(Glow.R, Glow.G, Glow.B, 0.6f));
+        Part(Ring, TEXT("M_Glow"), RootComponent)->SetWorldLocation(BasinAt);
+    }
+    bOpen = Planet->Progress.Gates.Contains(GateKey);
+    FDeposit& Basin = Planet->DepositsForDungeon()[Id];
+    Basin.Label = TEXT("gate basin"); Basin.bBasin = true; Basin.Wants = Wants; Basin.Full = Full; Basin.Left = bOpen ? Full : 0;
+    Basin.Place = FTransform(FQuat::Identity, BasinAt, FVector(1.1f));
+}
+
+bool ADungeon::TickGate(const TCHAR* Hint)
+{
+    FDeposit& Basin = Planet->DepositsForDungeon()[GateId];
+    Basin.bLocked = !Planet->CanPour();
+    Basin.Kind = Planet->KindNamed(Basin.Wants.IsEmpty() ? TEXT("Water") : *Basin.Wants);
+    const float Full = Basin.Left / Basin.Full;
+    HallShapes::Fill(GateWater, BasinAt, Full);
+    if (!bOpen && Full >= 1) { bOpen = true; Planet->Progress.Gates.Add(GateKey); Announce(TEXT("The basin is full. The gate wakes!")); }
+    DarkVeil->SetVisibility(!bOpen); LitVeil->SetVisibility(bOpen);
+
+    const FVector P = Player->GetActorLocation();
+    if (At(GetWorld(), P)) return false;
+    const float Away = FVector2D::Distance(FVector2D(P), GateAt);
+    if (bOpen && Away < 170) return true;
+    // Said once each time the player walks up, not while they stand there.
+    if (!bNear && Away < 800 && !bOpen) Announce(FString(Hint) + (Planet->CanPour() ? TEXT(" Aim at it and hold the mining button to pour.") : TEXT(" You have no way to fill it yet.")));
+    bNear = Away < (bNear ? 1000 : 800);
+    return false;
+}
