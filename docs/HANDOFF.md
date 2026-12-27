@@ -71,7 +71,8 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. Give the solids and gases a use.
+3. [DUNGEON-2.md](DUNGEON-2.md) is a draft for the owner to judge; nothing in it is approved.
+4. Give the solids and gases a use.
 
 ## Other changes today
 
