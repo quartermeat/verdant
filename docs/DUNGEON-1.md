@@ -1,6 +1,6 @@
 # Dungeon 1: The Drowned Hall
 
-Draft for the owner to pick apart. Nothing here is built.
+Draft for the owner to pick apart. Rooms 6 and 7, the ledge and the Warden, are built in v0.4.0. Pour is agreed as the reward but not built. The rest is only a draft.
 
 ## The rules we agreed
 
@@ -62,10 +62,10 @@ Starting numbers, at today's mining speed of 18 a second:
 | Four plates | 360 | 20 s | 10 s |
 | Heart | 450 | 25 s | 12.5 s |
 
-A dry pool stays dry for 45 seconds, and walking between pools takes about 10.
+As built, a dry pool stays dry for 38 seconds, and walking between pools takes about 3.
 
-- **Alone,** the first pool is back at 65 seconds, before you finish the third at 80. You can't win alone.
-- **Together,** you each take a pool, then share the third. All three are dry by 40 seconds, which leaves about 25 to attack.
+- **Alone,** the first pool is back at 58 seconds, before you can finish the third. You can't win alone.
+- **Together,** you each take a pool, then share the third. All three are dry by about 33 seconds, which leaves about 24 to attack.
 
 A perfect plan could end it in one round. Two or three is more likely.
 

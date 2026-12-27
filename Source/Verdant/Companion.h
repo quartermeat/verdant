@@ -37,6 +37,8 @@ public:
     bool OwesReply() const { return Chat.Num() && Chat.Last().Who == FChatLine::Friend; }
     /** False when no mind has asked for the state lately. */
     bool IsAwake() const;
+    /** The world ends his current order and tells him why. */
+    void Interrupt(const FString& Why) { Finish(Why); }
 
 private:
     enum class EOrder : uint8 { None, Walk, Mine, Come, Follow, Wait };
@@ -51,6 +53,8 @@ private:
     bool WalkToward(const FVector& Goal, float Near, float DeltaSeconds);
     void UseTool(int32 Deposit, float DeltaSeconds);
 
+    class AWardenHall* GetHall();
+    UPROPERTY() TObjectPtr<AWardenHall> Hall;
     UPROPERTY() TObjectPtr<APlanetWorld> Planet;
     UPROPERTY() TObjectPtr<class UStaticMeshComponent> Body;
     UPROPERTY() TObjectPtr<class UStaticMeshComponent> Tool;
@@ -61,7 +65,7 @@ private:
     EOrder Order = EOrder::None;
     int32 Deposit = INDEX_NONE, OrderCount = 0, Stuck = 0, LineCount = 0;
     FVector Goal = FVector::ZeroVector, Checkpoint = FVector::ZeroVector;
-    float Gathered = 0, TimeLeft = 0, UntilCheck = 0, Dodge = 0, DodgeAngle = 0, UntilListen = 3;
+    float Gathered = 0, StopWithin = 200, TimeLeft = 0, UntilCheck = 0, Dodge = 0, DodgeAngle = 0, UntilListen = 3;
     FString LastResult = TEXT("You just landed.");
     double HeardAt = -100;
     TArray<FHttpRouteHandle> Routes;

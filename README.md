@@ -21,6 +21,19 @@ One tool collects solids from crystals, liquids from pools and lakes, and gas fr
 
 Add a resource by adding a line to `resources` in the world file.
 
+## The first dungeon
+
+![The Warden's wave](docs/warden.png)
+
+You land facing a stone gate. Walk into it, and you and Carl stand on a safe ledge above the Warden's hall. Plan there for as long as you like; the fight starts when you drop down.
+
+- Three pools feed the Warden. It kneels only while all three are dry. A dry pool refills after 38 seconds, and a half-drained one fills back up when left alone, so you need Carl.
+- While it kneels, mine off its four pieces of armour, then drain its heart. Armour you finish off stays off, and the heart keeps its damage.
+- When it raises its fists, get ready to jump the wave. Getting hit washes you back to the ledge.
+- The door behind the ledge leads out. Going back in starts the fight again.
+
+The fight's numbers are at the top of `Source/Verdant/WardenHall.cpp`. For testing, `-FightTest` plays your part with Carl, `-FightSolo` tries it alone, and `-FightWatch` checks the wave and the way out.
+
 ## Carl
 
 ![Carl mining gas](docs/carl.png)
@@ -32,7 +45,7 @@ Spoken words send themselves. The game watches Voxtype's state, opens the chat w
 - `make run` brings him along. His model must already be loaded on port 11439. His program never loads it, because it could take the game's graphics memory.
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `walk`, `friend` (come to you), `follow`, `wait`, `jump` and `reply`.
+- His moves are `mine`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

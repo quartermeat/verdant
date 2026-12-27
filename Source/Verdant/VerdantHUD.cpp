@@ -12,6 +12,7 @@
 #include "Companion.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
+#include "WardenHall.h"
 
 AVerdantHUD::AVerdantHUD() { PrimaryActorTick.bCanEverTick = true; }
 
@@ -152,7 +153,7 @@ void AVerdantHUD::DrawHUD()
     {
         const FResourceKind& K = Planet->Kind(Walker->Target.Kind);
         Mark = K.Color;
-        const FString Label = FString::Printf(TEXT("%s (%s)"), *K.Name, *K.State);
+        const FString Label = FString::Printf(TEXT("%s (%s)"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]), *K.State);
         float W, H;
         GetTextSize(Label, W, H, Font, Unit);
         DrawText(Label, FLinearColor(0, 0, 0, 0.8f), CX - W / 2 + Unit, CY + 27 * Unit, Font, Unit);
@@ -186,6 +187,30 @@ void AVerdantHUD::DrawHUD()
             Shadowed(Line, Canvas->ClipX - W - 24 * Unit, Top, Unit, FLinearColor(0.6f, 0.95f, 1));
             Top += 22 * Unit;
         }
+    }
+
+    if (const AWardenHall* Hall = Cast<AWardenHall>(UGameplayStatics::GetActorOfClass(this, AWardenHall::StaticClass())); Hall && Hall->bInside)
+    {
+        const TArray<FDeposit>& All = Planet->AllDeposits();
+        const auto Middle = [&](const FString& Text, float Top, float Size, FLinearColor Color)
+        {
+            float W, H;
+            GetTextSize(Text, W, H, Font, Size);
+            DrawText(Text, FLinearColor(0, 0, 0, 0.85f), CX - W / 2 + Unit, Top + Unit, Font, Size);
+            DrawText(Text, Color, CX - W / 2, Top, Font, Size);
+        };
+        const auto Bar = [&](float X, float Top, float W, const FDeposit& D, FLinearColor Color)
+        {
+            DrawRect(FLinearColor(0, 0, 0, 0.55f), X, Top, W, 7 * Unit);
+            DrawRect(Color, X, Top, W * D.Left / D.Full, 7 * Unit);
+        };
+        Middle(TEXT("The Warden, ") + Hall->Mood(), 20 * Unit, 1.2f * Unit, FLinearColor(1, 0.8f, 0.55f));
+        // Four pieces of armour, then the heart under them.
+        for (int32 I = 0; I < 4; ++I) Bar(CX + (I * 52 - 103) * Unit, 46 * Unit, 48 * Unit, All[3 + I], FLinearColor(1, 0.4f, 0.1f));
+        Bar(CX - 103 * Unit, 57 * Unit, 204 * Unit, All[7], FLinearColor(1, 0.65f, 0.2f));
+        const FLinearColor Colors[] = {FLinearColor(1, 0.2f, 0.15f), FLinearColor(0.2f, 0.5f, 1), FLinearColor(1, 0.75f, 0.15f)};
+        for (int32 I = 0; I < 3; ++I) Bar(CX + (I * 70 - 103) * Unit, 72 * Unit, 64 * Unit, All[I], Colors[I]);
+        if (GetWorld()->GetTimeSeconds() - Hall->EventAt < 5) Middle(Hall->Event.Replace(TEXT("Your friend"), TEXT("You")).Replace(TEXT("your friend"), TEXT("you")), 92 * Unit, 1.3f * Unit, FLinearColor::White);
     }
 
     float Y = 24 * Unit;

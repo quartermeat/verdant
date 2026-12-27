@@ -32,7 +32,15 @@ When your friend has just spoken:
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
 - Be honest. You can only mine, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items or building, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
-On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.`
+On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
+
+When your senses include "hall", you are in a dungeon with a boss, the Warden:
+- The ledge is safe. While your friend is up there, stay with "wait" and plan together: talk about what you both see. If they told you to stay, wait or leave it to them, use "wait" and keep waiting whatever happens, even if the fight starts or goes badly, until they say otherwise. Otherwise start when they drop down.
+- Each of you drains one pool in 20 seconds, two people on one pool take 10, and a dry pool refills after 38 seconds. Half-drained pools fill back up when left alone.
+- Once the fight starts, keep to the plan you agreed, and carry on from step to step without being told. With no plan, take a pool your friend is not at.
+- When it kneels, every second counts: mine its armour, then its heart.
+- Your body jumps the wave by itself.
+- Use "go" to stand ready beside something without mining it.`
 
 type state struct {
 	Busy       bool            `json:"busy"`
@@ -44,12 +52,25 @@ type state struct {
 	Land       json.RawMessage `json:"land_60m_away"`
 	Friend     json.RawMessage `json:"friend"`
 	Chat       []chatLine      `json:"chat"`
+	Hall       json.RawMessage `json:"hall"`
 }
 
 type chatLine struct {
 	ID   int    `json:"id"`
 	From string `json:"from"`
 	Text string `json:"text"`
+}
+
+// event returns the newest happening in the dungeon and its number, or 0 outside.
+func (s state) event() (int, string) {
+	var h struct {
+		ID   int    `json:"event_id"`
+		Text string `json:"event"`
+	}
+	if len(s.Hall) > 0 {
+		_ = json.Unmarshal(s.Hall, &h)
+	}
+	return h.ID, h.Text
 }
 
 // unanswered returns the id of the friend's newest message after the last one handled, or 0.
@@ -136,6 +157,7 @@ func tool(name, description string, properties map[string]any, required ...strin
 
 var tools = []map[string]any{
 	tool("mine", "Walk to a deposit and collect everything in it", map[string]any{"id": map[string]any{"type": "integer", "description": "deposit id"}}, "id"),
+	tool("go", "Walk to a deposit and stand ready beside it without mining", map[string]any{"id": map[string]any{"type": "integer", "description": "deposit id"}}, "id"),
 	tool("walk", "Walk in a compass direction to explore", map[string]any{
 		"direction": map[string]any{"type": "string", "enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
 		"metres":    map[string]any{"type": "integer", "description": "5 to 300"}}, "direction", "metres"),
@@ -146,12 +168,12 @@ var tools = []map[string]any{
 	tool("jump", "Jump on the spot", nil),
 }
 
-func choose(s state, history []move, spoken bool) (map[string]any, error) {
+func choose(s state, history []move, spoken bool, event string) (map[string]any, error) {
 	name, size, err := loadedModel()
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "deposits": s.Deposits, "land_60m_away": s.Land, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "deposits": s.Deposits, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
 	var talk, moves strings.Builder
 	for _, l := range s.Chat {
 		fmt.Fprintf(&talk, "%s: %s\n", l.From, l.Text)
@@ -160,6 +182,9 @@ func choose(s state, history []move, spoken bool) (map[string]any, error) {
 		fmt.Fprintf(&moves, "%s -> %s\n", m.text, m.result)
 	}
 	ask := "Your friend has not said anything new. Choose your next move, keeping to what they last asked for."
+	if event != "" {
+		ask = "This just happened: " + event + " What your friend last asked for still holds, and comes before this. If they asked you to wait or stay out of it, or nothing needs to change, use reply with an empty say. Otherwise act on it."
+	}
 	if spoken {
 		ask = "Your friend has just spoken. Answer them now, and do what they want."
 	}
@@ -207,7 +232,7 @@ func main() {
 	var history []move
 	skipped := map[int]bool{}
 	lastSeen, met, paused, mining := time.Now(), false, false, -1
-	handled, tries := 0, 0
+	handled, tries, noticed := 0, 0, 0
 	for ; ; time.Sleep(200 * time.Millisecond) {
 		var s state
 		if err := call("GET", game+"/state", nil, &s); err != nil {
@@ -244,7 +269,11 @@ func main() {
 		}
 		// Words from the friend are answered at once, even in the middle of a task.
 		message := s.unanswered(handled)
-		if s.Busy && message == 0 {
+		eventID, event := s.event()
+		if eventID <= noticed {
+			event = ""
+		}
+		if s.Busy && message == 0 && event == "" {
 			continue
 		}
 		for i := range s.Deposits {
@@ -252,7 +281,7 @@ func main() {
 		}
 
 		start := time.Now()
-		chosen, err := choose(s, history, message > 0)
+		chosen, err := choose(s, history, message > 0, event)
 		if err != nil {
 			log.Printf("Could not choose: %v", err)
 			if tries++; message > 0 && tries >= 3 {
@@ -291,7 +320,7 @@ func main() {
 		}
 		log.Printf("%.1f s: %s %s", time.Since(start).Seconds(), done.text, answer.Error)
 		if tries++; answer.Error == "" || tries >= 3 {
-			handled, tries = max(handled, message), 0
+			handled, tries, noticed = max(handled, message), 0, max(noticed, eventID)
 		}
 		// Talking does not replace the task in progress, so keep that one last.
 		if n := len(history); chosen["action"] == "reply" && n > 0 && history[n-1].result == "still going" {

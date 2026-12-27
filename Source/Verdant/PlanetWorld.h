@@ -20,8 +20,11 @@ struct FDeposit
 {
     int32 Kind = 0, Instance = 0;
     FTransform Place;
-    float Left = 0;
+    float Left = 0, Full = 1;
     double RegrowAt = 0;
+    /** Dungeon targets carry their own name, and can be sealed. */
+    FString Label;
+    bool bLocked = false;
 };
 
 /** What the mining tool is pointed at. Deposit is INDEX_NONE for open lake water, which never runs out. */
@@ -49,6 +52,13 @@ public:
     /** Share of the target left, from 0 to 1. */
     float Remaining(const FMineTarget& Target) const;
     const TArray<FDeposit>& AllDeposits() const { return Deposits; }
+    /** The first deposits belong to the dungeon, which fills, empties and moves them itself. */
+    static constexpr int32 DungeonDeposits = 8;
+    TArray<FDeposit>& DepositsForDungeon() { return Deposits; }
+    int32 KindNamed(const FString& Name) const { return FMath::Max(0, Kinds.IndexOfByPredicate([&](const FResourceKind& K) { return K.Name == Name; })); }
+    FString NameOf(const FDeposit& D) const { return D.Label.IsEmpty() ? Kinds[D.Kind].Name : D.Label; }
+    /** Puts out the sun and sky while the player is inside a closed room. */
+    void SetIndoors(bool bIndoors);
     float ToolReach() const { return Reach; }
     float WaterHeight() const { return WaterLevel; }
     const FResourceKind& Kind(int32 Index) const { return Kinds[Index]; }

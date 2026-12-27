@@ -1,6 +1,6 @@
 # Verdant handoff
 
-As of 2026-12-27, 14:40 EST. Owner: the Claude session "Broken keyboard key".
+As of 2026-12-27, 15:05 EST. Owner: the Claude session "Broken keyboard key".
 
 ## What the owner asked for
 
@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -16,6 +16,14 @@ v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. 
 - Not tested: walking, jumping and mining with real input, a deposit regrowing, taking water from a lake, and a broken world file.
 
 The 44 GB engine zip is still in `~/Downloads`. It is no longer needed.
+
+The Warden, checked on 2026-12-27 with a stand-in for the player and Carl's real model:
+
+- Together they won twice, in two rounds each, after about 2 minutes. The stand-in never misses a jump, so a person will take longer.
+- Alone, with Carl told to stay on the ledge, the stand-in never made the Warden kneel in 134 seconds. Carl kept waiting as asked. In an earlier run he had joined in anyway, and his instructions were corrected.
+- The wave washes the player back to the ledge, and the door leads outside.
+- Not tested: a person playing it, and walking into the gate (the test teleports there). Winning gives no reward yet: the Pour ability is agreed but not built.
+- There is no sound anywhere in the game.
 
 Carl, checked on 2026-12-27:
 
@@ -42,7 +50,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 ## Next
 
-1. The owner reviews [DUNGEON-1.md](DUNGEON-1.md), the draft of the first dungeon. Nothing in it is approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
+1. The owner tries the Warden and says whether the fight is fun. The owner approved Pour as the first reward and asked for this fight first. The other rooms are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
 3. Save the pack between sessions, and give resources a use.
 

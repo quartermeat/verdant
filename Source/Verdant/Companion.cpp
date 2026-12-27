@@ -19,6 +19,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "Wanderer.h"
+#include "WardenHall.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCarl, Log, All);
 
@@ -118,6 +119,12 @@ void ACompanion::EndPlay(const EEndPlayReason::Type Reason)
     Super::EndPlay(Reason);
 }
 
+AWardenHall* ACompanion::GetHall()
+{
+    if (!Hall) Hall = Cast<AWardenHall>(UGameplayStatics::GetActorOfClass(this, AWardenHall::StaticClass()));
+    return Hall;
+}
+
 bool ACompanion::IsAwake() const { return GetWorld()->GetRealTimeSeconds() - HeardAt < 15; }
 
 void ACompanion::AddLine(FChatLine::EWho Who, const FString& Text)
@@ -162,7 +169,7 @@ void ACompanion::Tick(float DeltaSeconds)
 
     if (Order == EOrder::Walk)
     {
-        if (WalkToward(Goal, 200, DeltaSeconds)) Finish(TEXT("Arrived."));
+        if (WalkToward(Goal, StopWithin, DeltaSeconds)) Finish(TEXT("Arrived."));
     }
     else if (Order == EOrder::Follow)
     {
@@ -179,9 +186,10 @@ void ACompanion::Tick(float DeltaSeconds)
         const TArray<FDeposit>& All = Planet->AllDeposits();
         if (!All.IsValidIndex(Deposit) || All[Deposit].Left <= 0)
         {
-            const FString Name = All.IsValidIndex(Deposit) ? Planet->Kind(All[Deposit].Kind).Name : TEXT("deposit");
-            Finish(FString::Printf(TEXT("Collected %d %s. That deposit is now empty."), FMath::RoundToInt(Gathered), *Name));
+            const FString Name = All.IsValidIndex(Deposit) ? Planet->NameOf(All[Deposit]) : FString(TEXT("deposit"));
+            Finish(FString::Printf(TEXT("Collected %d from the %s. It is now empty."), FMath::RoundToInt(Gathered), *Name));
         }
+        else if (All[Deposit].bLocked) Finish(TEXT("The Warden rose, so its armour is sealed again."));
         else if (WalkToward(All[Deposit].Place.GetLocation(), Planet->ToolReach() * 0.45f, DeltaSeconds)) UseTool(Deposit, DeltaSeconds);
     }
 
@@ -214,6 +222,15 @@ bool ACompanion::WalkToward(const FVector& To, float Near, float DeltaSeconds)
     }
     else if (UntilCheck < 0.7f) StopJumping();
     Dodge -= DeltaSeconds;
+
+    // Indoors the floor is flat, so only outdoor ground needs reading.
+    if (AWardenHall::Contains(Here))
+    {
+        const FVector D = FRotator(0, Way.Rotation().Yaw + (Dodge > 0 ? DodgeAngle : 0), 0).Vector();
+        AddMovementInput(D);
+        Face(D);
+        return false;
+    }
 
     // Turn as little as possible from the straight line to stay out of lakes and off cliffs.
     FVector Best = Way.GetSafeNormal();
@@ -264,18 +281,20 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     // The nearest two full deposits of each kind.
     const TArray<FDeposit>& All = Planet->AllDeposits();
     TMap<int32, TArray<TPair<float, int32>>> Near;
-    for (int32 I = 0; I < All.Num(); ++I)
-        if (All[I].Left > 0) Near.FindOrAdd(All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
+    const bool bIndoors = AWardenHall::Contains(Here) && GetHall();
+    if (bIndoors) O->SetObjectField(TEXT("hall"), Hall->Describe());
+    for (int32 I = bIndoors ? 0 : APlanetWorld::DungeonDeposits; I < (bIndoors ? APlanetWorld::DungeonDeposits : All.Num()); ++I)
+        if (All[I].Left > 0 && !All[I].bLocked) Near.FindOrAdd(All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
     TArray<TSharedPtr<FJsonValue>> Deposits;
     for (TPair<int32, TArray<TPair<float, int32>>>& Kind : Near)
     {
         Kind.Value.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
-        for (int32 N = 0; N < FMath::Min(2, Kind.Value.Num()); ++N)
+        for (int32 N = 0; N < FMath::Min(bIndoors ? 8 : 2, Kind.Value.Num()); ++N)
         {
             const FDeposit& D = All[Kind.Value[N].Value];
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
             E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
-            E->SetStringField(TEXT("name"), Planet->Kind(D.Kind).Name);
+            E->SetStringField(TEXT("name"), Planet->NameOf(D));
             E->SetStringField(TEXT("state"), Planet->Kind(D.Kind).State);
             E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
             E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
@@ -292,7 +311,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
         const float Z = Planet->HeightAt(Q.X, Q.Y), Rise = Z - Here.Z;
         Land->SetStringField(Compass[I], Z < Planet->WaterHeight() ? TEXT("lake") : Rise > 1500 ? TEXT("high ground") : Rise < -1500 ? TEXT("valley") : TEXT("open"));
     }
-    O->SetObjectField(TEXT("land_60m_away"), Land);
+    if (!bIndoors) O->SetObjectField(TEXT("land_60m_away"), Land);
     if (const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0))
     {
         const TSharedRef<FJsonObject> F = MakeShared<FJsonObject>();
@@ -305,7 +324,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
             {
                 const TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
                 L->SetNumberField(TEXT("id"), Walker->Target.Deposit);
-                L->SetStringField(TEXT("name"), Planet->Kind(Walker->Target.Kind).Name);
+                L->SetStringField(TEXT("name"), Planet->NameOf(All[Walker->Target.Deposit]));
                 F->SetObjectField(TEXT("pointing_at"), L);
             }
         }
@@ -361,13 +380,17 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     }
     double Id = -1, Far = 0;
     const FVector Here = GetActorLocation();
-    if (Action == TEXT("mine"))
+    const bool bIndoors = AWardenHall::Contains(Here);
+    StopWithin = 200;
+    if (Action == TEXT("mine") || Action == TEXT("go"))
     {
+        const bool bMine = Action == TEXT("mine");
         const TArray<FDeposit>& All = Planet->AllDeposits();
-        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id))) return Refuse(TEXT("no deposit has that id"));
-        if (All[int32(Id)].Left <= 0) return Refuse(TEXT("that deposit is empty"));
-        Order = EOrder::Mine; Deposit = int32(Id); Goal = All[Deposit].Place.GetLocation();
-        Doing = FString::Printf(TEXT("mining %s"), *Planet->Kind(All[Deposit].Kind).Name);
+        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || (Id < APlanetWorld::DungeonDeposits) != bIndoors) return Refuse(TEXT("no deposit has that id"));
+        if (bMine && All[int32(Id)].bLocked) return Refuse(TEXT("the Warden is sealed: its armour opens only while all three pools are dry, and its heart only after all the armour is gone"));
+        if (bMine && All[int32(Id)].Left <= 0) return Refuse(TEXT("that deposit is empty"));
+        Order = bMine ? EOrder::Mine : EOrder::Walk; StopWithin = bMine ? 200 : 500; Deposit = int32(Id); Goal = All[Deposit].Place.GetLocation();
+        Doing = (bMine ? TEXT("mining ") : TEXT("going to the ")) + Planet->NameOf(All[Deposit]);
     }
     else if (Action == TEXT("walk"))
     {
@@ -376,7 +399,8 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         for (int32 I = 0; I < 8; ++I) if (Toward.Equals(Compass[I], ESearchCase::IgnoreCase)) Way = I;
         if (Way == INDEX_NONE) return Refuse(TEXT("direction must be a compass direction such as northeast"));
         Order = EOrder::Walk; Goal = Here + Bearing(Way) * FMath::Clamp(Far, 5., 300.) * 100;
-        if (Planet->HeightAt(Goal.X, Goal.Y) < Planet->WaterHeight() + 20) { Order = EOrder::None; return Refuse(TEXT("that spot is under a lake")); }
+        if (bIndoors) Goal = AWardenHall::ClampInside(Goal);
+        else if (Planet->HeightAt(Goal.X, Goal.Y) < Planet->WaterHeight() + 20) { Order = EOrder::None; return Refuse(TEXT("that spot is under a lake")); }
         Doing = FString::Printf(TEXT("walking %s"), Compass[Way]);
     }
     else if (Action == TEXT("friend"))

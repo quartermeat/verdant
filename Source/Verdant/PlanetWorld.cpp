@@ -20,6 +20,7 @@
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
 #include "Wanderer.h"
+#include "WardenHall.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVerdant, Log, All);
 
@@ -51,6 +52,8 @@ namespace
         for (int32 I = 0; I < Octaves; ++I, P = P * 2.03 + FVector2D(17.3, 9.1), Amp *= 0.5f) Sum += FMath::PerlinNoise2D(P) * Amp;
         return Sum;
     }
+    // Nothing grows in front of the dungeon.
+    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750; }
     FString ConfigPath() { return FPaths::ProjectDir() / TEXT("World/planet.json"); }
 }
 
@@ -310,7 +313,7 @@ void APlanetWorld::BuildPlants()
         for (int32 Try = 0; Placed.Num() < K.Count && Try < K.Count * 8; ++Try)
         {
             const float X = R.FRandRange(-0.9f, 0.9f) * Extent, Y = R.FRandRange(-0.9f, 0.9f) * Extent;
-            if (FVector2D(X, Y).Size() < K.Clear) continue;
+            if (FVector2D(X, Y).Size() < K.Clear || NearGate(X, Y)) continue;
             // Groves and clearings: each kind follows its own noise.
             if (Fbm(FVector2D(X, Y) / 9000 + FVector2D(Seed * 3.7, Seed * 1.9), 3) < R.FRandRange(-0.25f, 0.2f)) continue;
             const float Z = HeightAt(X, Y);
@@ -359,7 +362,7 @@ void APlanetWorld::StreamGrass()
 void APlanetWorld::BuildDeposits()
 {
     for (UHierarchicalInstancedStaticMeshComponent* C : DepositMeshes) C->DestroyComponent();
-    DepositMeshes.Reset(); Kinds.Reset(); Deposits.Reset();
+    DepositMeshes.Reset(); Kinds.Reset(); Deposits.SetNum(DungeonDeposits);
     const TArray<TSharedPtr<FJsonValue>>* List;
     if (!Root->TryGetArrayField(TEXT("resources"), List)) return;
     for (const TSharedPtr<FJsonValue>& Entry : *List)
@@ -387,9 +390,9 @@ void APlanetWorld::BuildDeposits()
             const float Spread = Places.Num() < 3 ? 7000 : Extent * 0.85f;
             const float X = R.FRandRange(-Spread, Spread), Y = R.FRandRange(-Spread, Spread), Z = HeightAt(X, Y);
             const FVector Up = NormalAt(X, Y);
-            if (FVector2D(X, Y).Size() < 700 || Z < WaterLevel + 150 || Up.Z < (K.State == TEXT("liquid") ? 0.93f : 0.7f)) continue;
+            if (NearGate(X, Y) || FVector2D(X, Y).Size() < 700 || Z < WaterLevel + 150 || Up.Z < (K.State == TEXT("liquid") ? 0.93f : 0.7f)) continue;
             FDeposit D;
-            D.Kind = Index; D.Instance = Places.Num(); D.Left = K.Amount;
+            D.Kind = Index; D.Instance = Places.Num(); D.Left = D.Full = K.Amount;
             D.Place = FTransform(FQuat::FindBetweenNormals(FVector::UpVector, Up) * FQuat(FVector::UpVector, R.FRandRange(0, UE_TWO_PI)), FVector(X, Y, Z), FVector(R.FRandRange(0.7f, 1.3f)));
             Places.Add(D.Place);
             Deposits.Add(D);
@@ -409,7 +412,7 @@ FMineTarget APlanetWorld::FindTarget(const FVector& Eye, const FVector& Aim) con
         const float Scale = D.Place.GetScale3D().X;
         const FVector Middle = D.Place.GetLocation() + FVector(0, 0, 70 * Scale);
         const float Along = (Middle - Eye) | Aim;
-        if (D.Left <= 0 || Along < 0 || Along > Nearest) continue;
+        if (D.Left <= 0 || D.bLocked || !Kinds.IsValidIndex(D.Kind) || Along < 0 || Along > Nearest) continue;
         if (FVector::DistSquared(Eye + Aim * Along, Middle) > FMath::Square(125 * Scale)) continue;
         Nearest = Along;
         Best.Kind = D.Kind; Best.Deposit = I; Best.Point = Eye + Aim * Along;
@@ -432,6 +435,7 @@ float APlanetWorld::Mine(const FMineTarget& Target, float DeltaSeconds)
     FDeposit& D = Deposits[Target.Deposit];
     const float Taken = FMath::Min(Bite, D.Left);
     D.Left -= Taken;
+    if (Target.Deposit < DungeonDeposits) return Taken;
     if (D.Left <= 0) D.RegrowAt = GetWorld()->GetTimeSeconds() + RegrowSeconds;
     ShowDeposit(D);
     return Taken;
@@ -439,7 +443,7 @@ float APlanetWorld::Mine(const FMineTarget& Target, float DeltaSeconds)
 
 float APlanetWorld::Remaining(const FMineTarget& Target) const
 {
-    return Target.Deposit == INDEX_NONE ? 1 : Deposits[Target.Deposit].Left / Kinds[Target.Kind].Amount;
+    return Target.Deposit == INDEX_NONE ? 1 : Deposits[Target.Deposit].Left / Deposits[Target.Deposit].Full;
 }
 
 void APlanetWorld::ShowDeposit(const FDeposit& D)
@@ -452,8 +456,15 @@ void APlanetWorld::ShowDeposit(const FDeposit& D)
 
 void APlanetWorld::Regrow()
 {
-    for (FDeposit& D : Deposits)
-        if (D.Left <= 0 && GetWorld()->GetTimeSeconds() >= D.RegrowAt) { D.Left = Kinds[D.Kind].Amount; ShowDeposit(D); }
+    for (int32 I = DungeonDeposits; I < Deposits.Num(); ++I)
+        if (FDeposit& D = Deposits[I]; D.Left <= 0 && GetWorld()->GetTimeSeconds() >= D.RegrowAt) { D.Left = D.Full; ShowDeposit(D); }
+}
+
+void APlanetWorld::SetIndoors(bool bIndoors)
+{
+    Sun->SetVisibility(!bIndoors);
+    SkyLight->SetIntensity(bIndoors ? 0.2f : 1);
+    Clouds->SetVisibility(!bIndoors && Flag(Section(Root, TEXT("sky")), TEXT("clouds"), true));
 }
 
 /** `-Tour=FOLDER` photographs the world from fixed stops, then quits. It works off-screen. */
@@ -472,7 +483,7 @@ void APlanetWorld::TakeTour(float DeltaSeconds)
     FVector Where(0, 0, 0); FRotator Look(9, 28, 0);
     const auto Visit = [&](const TCHAR* State)
     {
-        for (const FDeposit& D : Deposits)
+        for (const FDeposit& D : MakeArrayView(Deposits).RightChop(DungeonDeposits))
             if (Kinds[D.Kind].State == State)
             {
                 const FVector P = D.Place.GetLocation() + FVector(-520, 0, 0), Eye(P.X, P.Y, HeightAt(P.X, P.Y) + 162);
