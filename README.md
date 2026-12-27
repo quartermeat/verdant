@@ -12,12 +12,26 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Walk | WASD or arrows | hold left button on open ground | left stick |
 | Mine | F | hold left button on a resource | right trigger |
 | Jump | Space | right button | A |
+| Watch Carl, or return | C | middle button | Y |
 
 ## Mining
 
 One tool collects solids from crystals, liquids from pools and lakes, and gas from vents. Deposits shrink as they are mined and regrow later. Lakes never run out and give the first liquid listed in the world file. The pack is not saved between sessions yet.
 
 Add a resource by adding a line to `resources` in the world file.
+
+## Carl
+
+![Carl mining gas](docs/carl.png)
+
+Carl is a small robot who plays beside you. He has the same speed, reach and mining tool as you, and his own pack, shown on the right. His local language model makes every choice; nothing is scripted except how his body walks and mines.
+
+- `make run` brings him along. His model must already be loaded on port 11439. His program never loads it, because it could take the game's graphics memory.
+- `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
+- His moves are `mine`, `walk`, `friend` (come to you) and `jump`.
+- His choices are logged in `Saved/Logs/carl.log`.
+- The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
+- For testing, `-WatchCarl` starts the game in his view.
 
 ## Changing the world while you play
 

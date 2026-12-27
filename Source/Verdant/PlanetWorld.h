@@ -48,6 +48,9 @@ public:
     float Mine(const FMineTarget& Target, float DeltaSeconds);
     /** Share of the target left, from 0 to 1. */
     float Remaining(const FMineTarget& Target) const;
+    const TArray<FDeposit>& AllDeposits() const { return Deposits; }
+    float ToolReach() const { return Reach; }
+    float WaterHeight() const { return WaterLevel; }
     const FResourceKind& Kind(int32 Index) const { return Kinds[Index]; }
 
 private:

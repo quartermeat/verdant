@@ -363,6 +363,39 @@ FShape Plants::MiningTool()
     return S;
 }
 
+FShape Plants::Robot()
+{
+    FShape S;
+    const FLinearColor Shell(0.75f, 0.72f, 0.62f, 0), Trim(0.85f, 0.28f, 0.06f, 0), Dark(0.03f, 0.03f, 0.04f, 0), Lamp(0.2f, 0.9f, 1, 1);
+    const auto Egg = [&S](FVector Centre, float Radius, float Height, FLinearColor Color)
+    {
+        TArray<FVector> Spine; TArray<float> Radii;
+        for (int32 I = 0; I <= 12; ++I)
+        {
+            const float A = UE_PI * I / 12;
+            Spine.Add(Centre - FVector(0, 0, FMath::Cos(A) * Height)); Radii.Add(FMath::Max(0.1f, FMath::Sin(A) * Radius));
+        }
+        S.Tube(Spine, Radii, 24, Color, 0);
+    };
+    Egg(FVector(0, 0, -8), 31, 38, Shell);
+    S.Tube({FVector(0, 0, -13), FVector(0, 0, -10), FVector(0, 0, -5), FVector(0, 0, -2)}, {30.5f, 32.5f, 32.5f, 30.5f}, 24, Trim, 0);
+    Egg(FVector(0, 0, 46), 25, 22, Shell);
+    // A dark visor with two bright eyes.
+    Egg(FVector(9, 0, 47), 19, 13, Dark);
+    for (const float Side : {-1.f, 1.f})
+    {
+        Egg(FVector(26, Side * 7, 49), 3.2f, 5, Lamp);
+        S.Tube({FVector(0, Side * 30, 4), FVector(8, Side * 40, -8), FVector(30, Side * 40, 0)}, {5, 4.5f, 4}, 10, Dark, 0);
+        S.Tube({FVector(0, Side * 24, 48), FVector(0, Side * 27, 48)}, {8, 7}, 14, Trim, 0);
+    }
+    S.Tube({FVector(-4, 0, 66), FVector(-9, 0, 86)}, {1.4f, 1}, 8, Dark, 0);
+    Egg(FVector(-9, 0, 88), 4, 4, Lamp);
+    // The hover ring that carries him.
+    S.Tube({FVector(0, 0, -58), FVector(0, 0, -54), FVector(0, 0, -44)}, {15, 20, 12}, 20, Dark, 0);
+    S.Tube({FVector(0, 0, -62), FVector(0, 0, -58)}, {11, 15}, 20, Lamp, 0);
+    return S;
+}
+
 FShape Plants::Beam()
 {
     // Unit length along +X; the walker stretches it to the target.

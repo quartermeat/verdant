@@ -8,6 +8,7 @@
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Companion.h"
 #include "PlantShapes.h"
 
 AWanderer::AWanderer()
@@ -48,6 +49,17 @@ void AWanderer::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC) return;
+
+    // Middle mouse, C or the gamepad's Y button switches between playing and watching Carl.
+    const bool bSwitch = PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton) || PC->WasInputKeyJustPressed(EKeys::C) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);
+    bool bWatching = PC->GetViewTarget() != this;
+    if (bSwitch)
+    {
+        AActor* Carl = UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass());
+        bWatching = !bWatching && Carl;
+        PC->SetViewTarget(bWatching ? Carl : this);
+    }
+    if (bWatching) { Target = FMineTarget(); bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
 
     float MouseX = 0, MouseY = 0;
     PC->GetInputMouseDelta(MouseX, MouseY);

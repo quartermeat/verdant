@@ -3,13 +3,16 @@ UE_ROOT ?= $(HOME)/.local/opt/UE_5.9
 PROJECT := $(CURDIR)/Verdant.uproject
 BIN := $(UE_ROOT)/Engine/Binaries/Linux
 
-.PHONY: check build assets run editor
+.PHONY: check build carl assets run editor
 check:
 	@python3 -m json.tool World/planet.json >/dev/null && python3 -m json.tool Verdant.uproject >/dev/null
 	@python3 -c "import ast; ast.parse(open('Tools/make_assets.py').read())"
 
 build: check
 	bash "$(UE_ROOT)/Engine/Build/BatchFiles/Linux/Build.sh" VerdantEditor Linux Development -Project="$(PROJECT)" -WaitMutex -NoUBA
+
+carl:
+	cd Carl && go vet . && go build -o ../Binaries/carl-player .
 
 assets: build
 	"$(BIN)/UnrealEditor-Cmd" "$(PROJECT)" -run=pythonscript -script="$(CURDIR)/Tools/make_assets.py" -unattended -nosplash -AllowCommandletRendering -RenderOffscreen
@@ -18,7 +21,9 @@ assets: build
 GAME := "$(BIN)/UnrealEditor" "$(PROJECT)" -game -windowed -ResX=1280 -ResY=720 -NoSplash
 LIGHT := -noraytracing -dpcvars="r.RayTracing.Enable=0,r.Lumen.HardwareRayTracing=0,r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=2,r.Shadow.Virtual.Enable=0,r.VolumetricFog=0,r.Streaming.PoolSize=200,sg.ShadowQuality=1,sg.EffectsQuality=1,sg.PostProcessQuality=1,r.ScreenPercentage=70"
 FREE = $(shell nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
-run: build
+# Carl's mind joins when the game answers and leaves when it closes. It needs his model to be loaded already.
+run: build carl
+	mkdir -p Saved/Logs; Binaries/carl-player >Saved/Logs/carl.log 2>&1 &
 	$(GAME) $(if $(filter 1,$(shell test $(FREE) -lt 8000 && echo 1)),$(LIGHT))
 
 editor: build

@@ -1,14 +1,14 @@
 # Verdant handoff
 
-As of 2026-12-27, 00:50 EST. Owner: the Claude session "Broken keyboard key".
+As of 2026-12-27, 14:05 EST. Owner: the Claude session "Broken keyboard key".
 
 ## What the owner asked for
 
-A lush, beautiful fantasy planet, walked in first person. Walking and jumping first; more actions come through play. Then, at 23:25: many resources, and one universal mining tool for liquids, gases and solids. Changes should appear without relaunching.
+A lush, beautiful fantasy planet, walked in first person. Walking and jumping first; more actions come through play. Then, at 23:25: many resources, and one universal mining tool for liquids, gases and solids. Changes should appear without relaunching. On 2026-12-27 the owner asked (by voice, "a car", taken to mean Carl) for Carl to be plugged into the game and play it.
 
 ## State
 
-v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -17,14 +17,22 @@ v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked 
 
 The 44 GB engine zip is still in `~/Downloads`. It is no longer needed.
 
+Carl, checked on 2026-12-27:
+
+- Off screen, his model (Muse) chose 11 moves in 2 minutes, at 2.4 to 4 s each, and collected all nine resources.
+- Walking, returning to the player, jumping, refused orders and the pause lock file worked. The real double-tap was not pressed; a test copy of its lock file was used.
+- When the port is still held from the last game, the game retries every 3 seconds. Tested by holding it for 38 seconds.
+- Not tested: switching views with a real button, a long session, and getting around obstacles on far terrain.
+- He cannot hear the player yet, and he senses the world as data, not pictures.
+
 ## How live changes work
 
 The game polls `World/planet.json` and rebuilds only changed sections. C++ changes still need a build and relaunch.
 
 ## Next
 
-1. The owner plays it and says what to change.
-2. Run it at full quality with Carl's model unloaded.
+1. The owner plays it with Carl and says what to change. Letting the owner talk to Carl is the natural next step.
+2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
 3. Save the pack between sessions, and give resources a use.
 
 ## Other changes today

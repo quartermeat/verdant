@@ -11,6 +11,8 @@ public:
     virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
     virtual void RestartPlayer(AController* NewPlayer) override;
 
+    UPROPERTY() TObjectPtr<class ACompanion> Carl;
+
 private:
     UPROPERTY() TObjectPtr<class APlanetWorld> Planet;
 };

@@ -34,5 +34,7 @@ namespace Plants
     FShape Pool(int32 Seed, FLinearColor Color);
     FShape Vent(int32 Seed, FLinearColor Color);
     FShape MiningTool();
+    /** Carl's body, facing +X, centred on his capsule. */
+    FShape Robot();
     FShape Beam();
 }

@@ -1,0 +1,339 @@
+#include "Companion.h"
+#include "Camera/CameraComponent.h"
+#include "Components/CapsuleComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
+#include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
+#include "HttpPath.h"
+#include "HttpServerModule.h"
+#include "HttpServerRequest.h"
+#include "HttpServerResponse.h"
+#include "IHttpRouter.h"
+#include "Kismet/GameplayStatics.h"
+#include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/Paths.h"
+#include "PlanetWorld.h"
+#include "PlantShapes.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
+#include "UnrealClient.h"
+
+DEFINE_LOG_CATEGORY_STATIC(LogCarl, Log, All);
+
+namespace
+{
+    constexpr uint32 Port = 8777;
+    const TCHAR* Compass[] = {TEXT("north"), TEXT("northeast"), TEXT("east"), TEXT("southeast"), TEXT("south"), TEXT("southwest"), TEXT("west"), TEXT("northwest")};
+    // +X is north and +Y is east.
+    FVector Bearing(int32 I) { return FRotator(0, I * 45.f, 0).Vector(); }
+    const TCHAR* Direction(const FVector& D) { return Compass[(FMath::RoundToInt(D.Rotation().Yaw / 45) + 8) % 8]; }
+    double Metres(double Cm) { return FMath::RoundToDouble(Cm / 10) / 10; }
+
+    void Reply(const FHttpResultCallback& Done, const TSharedRef<FJsonObject>& O)
+    {
+        FString Text;
+        FJsonSerializer::Serialize(O, TJsonWriterFactory<>::Create(&Text));
+        Done(FHttpServerResponse::Create(Text, TEXT("application/json")));
+    }
+    TSharedRef<FJsonObject> PackJson(const TMap<FString, float>& Pack)
+    {
+        const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+        for (const TPair<FString, float>& P : Pack) O->SetNumberField(P.Key, FMath::FloorToInt(P.Value));
+        return O;
+    }
+    // Web pages send an Origin header; Carl's program does not.
+    bool FromWebPage(const FHttpServerRequest& R) { return R.Headers.Contains(TEXT("Origin")); }
+}
+
+ACompanion::ACompanion()
+{
+    PrimaryActorTick.bCanEverTick = true;
+    GetCapsuleComponent()->InitCapsuleSize(38, 78);
+    const auto Part = [this](const TCHAR* Name)
+    {
+        UStaticMeshComponent* C = CreateDefaultSubobject<UStaticMeshComponent>(Name);
+        C->SetupAttachment(GetCapsuleComponent());
+        C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+        return C;
+    };
+    Body = Part(TEXT("Body")); Tool = Part(TEXT("Tool")); Beam = Part(TEXT("Beam"));
+    Tool->SetRelativeLocation(FVector(34, 40, 4));
+    Beam->SetUsingAbsoluteLocation(true); Beam->SetUsingAbsoluteRotation(true); Beam->SetUsingAbsoluteScale(true);
+    Beam->SetCastShadow(false);
+    Camera = CreateDefaultSubobject<UCameraComponent>(TEXT("Camera"));
+    Camera->SetupAttachment(GetCapsuleComponent());
+    Camera->SetUsingAbsoluteLocation(true); Camera->SetUsingAbsoluteRotation(true);
+    Camera->SetFieldOfView(85);
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    Move->bRunPhysicsWithNoController = true;
+    Move->MaxWalkSpeed = 480; Move->JumpZVelocity = 620; Move->GravityScale = 0.75f;
+    Move->AirControl = 0.45f; Move->MaxAcceleration = 1800;
+    Move->SetWalkableFloorAngle(52); Move->MaxStepHeight = 55;
+}
+
+void ACompanion::BeginPlay()
+{
+    Super::BeginPlay();
+    Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
+    Body->SetStaticMesh(Plants::Robot().Build(this));
+    Tool->SetStaticMesh(Plants::MiningTool().Build(this));
+    Beam->SetStaticMesh(Plants::Beam().Build(this));
+    UMaterialInterface* Shell = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Verdant/M_Tool.M_Tool"));
+    Body->SetMaterial(0, Shell); Tool->SetMaterial(0, Shell);
+    if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Verdant/M_Beam.M_Beam"))) Beam->SetMaterial(0, BeamMaterial = UMaterialInstanceDynamic::Create(M, this));
+    Beam->SetVisibility(false);
+
+    const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(Port);
+    if (!Router) return;
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/state")), EHttpServerRequestVerbs::VERB_GET, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnState)));
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/act")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnAct)));
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/photo")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnPhoto)));
+    Listen();
+}
+
+void ACompanion::Listen()
+{
+    // For about a minute after the last game closes, the system can still hold the port, so Tick keeps trying.
+    FHttpServerModule& Http = FHttpServerModule::Get();
+    if (Http.IsListening(Port, Http.GetHttpRouter(Port))) return;
+    const bool bOpen = Http.StartListener(Port).IsValid();
+    UE_LOG(LogCarl, Display, TEXT("Port %u %s"), Port, bOpen ? TEXT("is open for Carl's mind") : TEXT("is busy; trying again soon"));
+}
+
+void ACompanion::EndPlay(const EEndPlayReason::Type Reason)
+{
+    if (FHttpServerModule::IsAvailable())
+        if (const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(Port))
+            for (const FHttpRouteHandle& Route : Routes) if (Route) Router->UnbindRoute(Route);
+    Super::EndPlay(Reason);
+}
+
+bool ACompanion::IsAwake() const { return GetWorld()->GetRealTimeSeconds() - HeardAt < 15; }
+
+void ACompanion::Finish(const FString& Result)
+{
+    UE_LOG(LogCarl, Display, TEXT("%s"), *Result);
+    LastResult = Result;
+    Order = EOrder::None;
+    Doing = TEXT("thinking");
+}
+
+void ACompanion::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!Planet) return;
+    const float Clock = GetWorld()->GetTimeSeconds();
+    if ((UntilListen -= DeltaSeconds) <= 0) { UntilListen = 3; Listen(); }
+    Beam->SetVisibility(false);
+    Body->SetRelativeLocation(FVector(0, 0, FMath::Sin(Clock * 2.2f) * 4));
+
+    // Reshaped ground may have risen over him.
+    FVector P = GetActorLocation();
+    if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
+
+    if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
+    if (Order != EOrder::None && (TimeLeft -= DeltaSeconds) <= 0)
+        Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
+
+    if (Order == EOrder::Walk)
+    {
+        if (WalkToward(Goal, 200, DeltaSeconds)) Finish(TEXT("Arrived."));
+    }
+    else if (Order == EOrder::Follow)
+    {
+        const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
+        if (!Friend || WalkToward(Friend->GetActorLocation(), 350, DeltaSeconds)) Finish(TEXT("Reached your friend."));
+    }
+    else if (Order == EOrder::Mine)
+    {
+        const TArray<FDeposit>& All = Planet->AllDeposits();
+        if (!All.IsValidIndex(Deposit) || All[Deposit].Left <= 0)
+        {
+            const FString Name = All.IsValidIndex(Deposit) ? Planet->Kind(All[Deposit].Kind).Name : TEXT("deposit");
+            Finish(FString::Printf(TEXT("Collected %d %s. That deposit is now empty."), FMath::RoundToInt(Gathered), *Name));
+        }
+        else if (WalkToward(All[Deposit].Place.GetLocation(), Planet->ToolReach() * 0.45f, DeltaSeconds)) UseTool(Deposit, DeltaSeconds);
+    }
+
+    // The chase view behind his shoulder, kept above the ground.
+    const FRotator Behind(0, GetActorRotation().Yaw, 0);
+    FVector Eye = GetActorLocation() + Behind.RotateVector(FVector(-400, 110, 150));
+    Eye.Z = FMath::Max(Eye.Z, Planet->HeightAt(Eye.X, Eye.Y) + 90);
+    Eye = FMath::VInterpTo(Camera->GetComponentLocation(), Eye, DeltaSeconds, 3);
+    if (FVector::DistSquared(Eye, GetActorLocation()) > FMath::Square(1500.f)) Eye = GetActorLocation() + FVector(-400, 0, 200);
+    Camera->SetWorldLocationAndRotation(Eye, (GetActorLocation() + Behind.Vector() * 250 + FVector(0, 0, 40) - Eye).Rotation());
+}
+
+bool ACompanion::WalkToward(const FVector& To, float Near, float DeltaSeconds)
+{
+    const FVector Here = GetActorLocation();
+    const FVector Way = (To - Here) * FVector(1, 1, 0);
+    const auto Face = [&](const FVector& D) { SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, D.Rotation().Yaw, 0), DeltaSeconds, 6)); };
+    if (Way.Size() < Near) { Face(Way); return true; }
+
+    // Little progress since the last check means a trunk or rock is in the way: hop and step around it.
+    if ((UntilCheck -= DeltaSeconds) <= 0)
+    {
+        if (FVector::Dist2D(Here, Checkpoint) < 150)
+        {
+            ++Stuck;
+            Jump();
+            Dodge = 1.2f; DodgeAngle = Stuck % 2 ? 80 : -80;
+        }
+        Checkpoint = Here; UntilCheck = 1;
+    }
+    else if (UntilCheck < 0.7f) StopJumping();
+    Dodge -= DeltaSeconds;
+
+    // Turn as little as possible from the straight line to stay out of lakes and off cliffs.
+    FVector Best = Way.GetSafeNormal();
+    const float Bias = Dodge > 0 ? DodgeAngle : 0;
+    for (const float Turn : {0.f, 25.f, -25.f, 50.f, -50.f, 80.f, -80.f, 115.f, -115.f})
+    {
+        const FVector D = FRotator(0, Way.Rotation().Yaw + Bias + Turn, 0).Vector(), Q = Here + D * 350;
+        const float Next = Planet->HeightAt(Q.X, Q.Y);
+        if (Next < Planet->WaterHeight() + 20 || Next - (Here.Z - 78) > 400) continue;
+        Best = D;
+        break;
+    }
+    AddMovementInput(Best);
+    Face(Best);
+    return false;
+}
+
+void ACompanion::UseTool(int32 Index, float DeltaSeconds)
+{
+    const FDeposit& D = Planet->AllDeposits()[Index];
+    FMineTarget Target;
+    Target.Kind = D.Kind; Target.Deposit = Index;
+    Target.Point = D.Place.GetLocation() + FVector(0, 0, 60 * D.Place.GetScale3D().X);
+    const FResourceKind& Kind = Planet->Kind(D.Kind);
+    const float Taken = Planet->Mine(Target, DeltaSeconds);
+    Pack.FindOrAdd(Kind.Name) += Taken; Gathered += Taken;
+    const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0));
+    Beam->SetVisibility(true);
+    Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
+    Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));
+    if (BeamMaterial) BeamMaterial->SetVectorParameterValue(TEXT("Color"), Kind.Color);
+}
+
+bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request) || !Planet) return false;
+    HeardAt = GetWorld()->GetRealTimeSeconds();
+    const FVector Here = GetActorLocation();
+    const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    O->SetBoolField(TEXT("busy"), Order != EOrder::None);
+    O->SetNumberField(TEXT("order"), OrderCount);
+    O->SetStringField(TEXT("doing"), Doing);
+    O->SetStringField(TEXT("last_result"), LastResult);
+    O->SetNumberField(TEXT("north_m"), Metres(Here.X));
+    O->SetNumberField(TEXT("east_m"), Metres(Here.Y));
+    O->SetObjectField(TEXT("pack"), PackJson(Pack));
+
+    // The nearest two full deposits of each kind.
+    const TArray<FDeposit>& All = Planet->AllDeposits();
+    TMap<int32, TArray<TPair<float, int32>>> Near;
+    for (int32 I = 0; I < All.Num(); ++I)
+        if (All[I].Left > 0) Near.FindOrAdd(All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
+    TArray<TSharedPtr<FJsonValue>> Deposits;
+    for (TPair<int32, TArray<TPair<float, int32>>>& Kind : Near)
+    {
+        Kind.Value.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
+        for (int32 N = 0; N < FMath::Min(2, Kind.Value.Num()); ++N)
+        {
+            const FDeposit& D = All[Kind.Value[N].Value];
+            const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
+            E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
+            E->SetStringField(TEXT("name"), Planet->Kind(D.Kind).Name);
+            E->SetStringField(TEXT("state"), Planet->Kind(D.Kind).State);
+            E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
+            E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
+            E->SetNumberField(TEXT("amount"), FMath::RoundToInt(D.Left));
+            Deposits.Add(MakeShared<FJsonValueObject>(E));
+        }
+    }
+    O->SetArrayField(TEXT("deposits"), Deposits);
+
+    const TSharedRef<FJsonObject> Land = MakeShared<FJsonObject>();
+    for (int32 I = 0; I < 8; ++I)
+    {
+        const FVector Q = Here + Bearing(I) * 6000;
+        const float Z = Planet->HeightAt(Q.X, Q.Y), Rise = Z - Here.Z;
+        Land->SetStringField(Compass[I], Z < Planet->WaterHeight() ? TEXT("lake") : Rise > 1500 ? TEXT("high ground") : Rise < -1500 ? TEXT("valley") : TEXT("open"));
+    }
+    O->SetObjectField(TEXT("land_60m_away"), Land);
+    if (const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0))
+    {
+        const TSharedRef<FJsonObject> F = MakeShared<FJsonObject>();
+        F->SetNumberField(TEXT("metres"), FMath::RoundToInt(FVector::Dist2D(Here, Friend->GetActorLocation()) / 100));
+        F->SetStringField(TEXT("direction"), Direction(Friend->GetActorLocation() - Here));
+        O->SetObjectField(TEXT("friend"), F);
+    }
+    Reply(Done, O);
+    return true;
+}
+
+bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request) || !Planet) return false;
+    HeardAt = GetWorld()->GetRealTimeSeconds();
+    const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Request.Body.GetData()), Request.Body.Num());
+    TSharedPtr<FJsonObject> In;
+    const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    const auto Refuse = [&](const TCHAR* Why) { Out->SetStringField(TEXT("error"), Why); Reply(Done, Out); return true; };
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Text.Length(), Text.Get())), In) || !In) return Refuse(TEXT("not JSON"));
+
+    FString Action, Say, Toward;
+    In->TryGetStringField(TEXT("action"), Action);
+    double Id = -1, Far = 0;
+    const FVector Here = GetActorLocation();
+    if (Action == TEXT("mine"))
+    {
+        const TArray<FDeposit>& All = Planet->AllDeposits();
+        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id))) return Refuse(TEXT("no deposit has that id"));
+        if (All[int32(Id)].Left <= 0) return Refuse(TEXT("that deposit is empty"));
+        Order = EOrder::Mine; Deposit = int32(Id); Goal = All[Deposit].Place.GetLocation();
+        Doing = FString::Printf(TEXT("mining %s"), *Planet->Kind(All[Deposit].Kind).Name);
+    }
+    else if (Action == TEXT("walk"))
+    {
+        In->TryGetStringField(TEXT("direction"), Toward); In->TryGetNumberField(TEXT("metres"), Far);
+        int32 Way = INDEX_NONE;
+        for (int32 I = 0; I < 8; ++I) if (Toward.Equals(Compass[I], ESearchCase::IgnoreCase)) Way = I;
+        if (Way == INDEX_NONE) return Refuse(TEXT("direction must be a compass direction such as northeast"));
+        Order = EOrder::Walk; Goal = Here + Bearing(Way) * FMath::Clamp(Far, 5., 300.) * 100;
+        if (Planet->HeightAt(Goal.X, Goal.Y) < Planet->WaterHeight() + 20) { Order = EOrder::None; return Refuse(TEXT("that spot is under a lake")); }
+        Doing = FString::Printf(TEXT("walking %s"), Compass[Way]);
+    }
+    else if (Action == TEXT("friend"))
+    {
+        const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
+        if (!Friend) return Refuse(TEXT("your friend is not here"));
+        Order = EOrder::Follow; Goal = Friend->GetActorLocation(); Doing = TEXT("walking to you");
+    }
+    else if (Action == TEXT("jump")) { Jump(); Finish(TEXT("Jumped.")); }
+    else if (Action == TEXT("stop")) Finish(TEXT("Stopped."));
+    else return Refuse(TEXT("unknown action"));
+
+    ++OrderCount; Gathered = 0; Stuck = 0; Dodge = 0; Checkpoint = FVector(1e9f); UntilCheck = 1;
+    TimeLeft = 25 + FVector::Dist2D(Here, Goal) / 480 * 3;
+    if (In->TryGetStringField(TEXT("say"), Say) && !Say.IsEmpty()) { Speech = Say.Left(140); SpokeAt = GetWorld()->GetTimeSeconds(); }
+    UE_LOG(LogCarl, Display, TEXT("%s: %s"), *Doing, *Say);
+    Out->SetBoolField(TEXT("ok"), true);
+    Out->SetNumberField(TEXT("order"), OrderCount);
+    Reply(Done, Out);
+    return true;
+}
+
+bool ACompanion::OnPhoto(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request)) return false;
+    const FString Path = FPaths::ConvertRelativePathToFull(FPaths::ProjectSavedDir() / TEXT("photo.png"));
+    FScreenshotRequest::RequestScreenshot(Path, true, false);
+    const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    O->SetStringField(TEXT("path"), Path);
+    Reply(Done, O);
+    return true;
+}
