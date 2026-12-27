@@ -7,10 +7,12 @@
 #include "Components/SkyLightComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Components/VolumetricCloudComponent.h"
+#include "Companion.h"
 #include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/FileManager.h"
+#include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/FileHelper.h"
 #include "Misc/Paths.h"
@@ -55,7 +57,6 @@ namespace
     }
     // Nothing grows in front of the dungeon.
     bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), ACistern::GatePlace()) < 750; }
-    FString ProgressPath() { return FPaths::ProjectSavedDir() / TEXT("progress.json"); }
     FString ConfigPath() { return FPaths::ProjectDir() / TEXT("World/planet.json"); }
 }
 
@@ -82,9 +83,27 @@ APlanetWorld::APlanetWorld()
 void APlanetWorld::EnsureBuilt()
 {
     if (bBuilt) return;
-    FString Progress;
-    bPour = FFileHelper::LoadFileToString(Progress, *ProgressPath(), FFileHelper::EHashOptions::None, FILEREAD_Silent) && Progress.Contains(TEXT("\"pour\": true"));
+    Progress.Load();
     Refresh();
+}
+
+void APlanetWorld::EndPlay(const EEndPlayReason::Type Reason)
+{
+    UntilSave = 0;
+    Remember(0);
+    Super::EndPlay(Reason);
+}
+
+void APlanetWorld::Remember(float DeltaSeconds)
+{
+    // Whoever has just arrived gets their pack back; after that the packs are what is kept.
+    if (!Player.IsValid() && (Player = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0))).IsValid()) Player->Pack = Progress.Pack;
+    if (!Buddy.IsValid() && (Buddy = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()))).IsValid()) Buddy->Pack = Progress.CarlPack;
+    if ((UntilSave -= DeltaSeconds) > 0) return;
+    UntilSave = 5;
+    if (Player.IsValid()) Progress.Pack = Player->Pack;
+    if (Buddy.IsValid()) Progress.CarlPack = Buddy->Pack;
+    Progress.Save();
 }
 
 void APlanetWorld::Tick(float DeltaSeconds)
@@ -96,6 +115,7 @@ void APlanetWorld::Tick(float DeltaSeconds)
         if (IFileManager::Get().GetTimeStamp(*ConfigPath()) != Stamp) Refresh();
         Regrow();
     }
+    Remember(DeltaSeconds);
     StreamGrass();
     if (const APlayerController* PC = GetWorld()->GetFirstPlayerController(); PC && PC->GetPawn())
     {
@@ -468,17 +488,11 @@ int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSec
 {
     FDeposit& D = Deposits[Basin];
     const int32 Liquid = LiquidIn(Pack);
-    if (!bPour || !D.bBasin || D.bLocked || Liquid == INDEX_NONE || D.Left >= D.Full) return INDEX_NONE;
+    if (!CanPour() || !D.bBasin || D.bLocked || Liquid == INDEX_NONE || D.Left >= D.Full) return INDEX_NONE;
     float& Has = Pack[Kinds[Liquid].Name];
     const float Moved = FMath::Min3(PourSpeed() * DeltaSeconds, Has, D.Full - D.Left);
     Has -= Moved; D.Left += Moved;
     return Liquid;
-}
-
-void APlanetWorld::GivePour(bool bSave)
-{
-    bPour = true;
-    if (bSave) FFileHelper::SaveStringToFile(TEXT("{\"pour\": true}\n"), *ProgressPath());
 }
 
 float APlanetWorld::Remaining(const FMineTarget& Target) const

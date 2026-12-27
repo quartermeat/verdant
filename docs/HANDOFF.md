@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -34,7 +34,8 @@ Pour and the Cistern, checked on 2026-12-27 with a stand-in for the player and C
 - After the code shared by both dungeons moved to `Dungeon.cpp`, a full Warden fight was won and left in 118 seconds, and it granted Pour.
 - In one test the spring ran dry for good, because holding the button on it stopped it refilling. v0.7.1 refills it faster than two people can take. Alone, the stand-in then raised the stones but fell in all five times it crossed, because they sink meanwhile and its hops are small. A person might manage it.
 - Not tested: pouring Nectar or Mercuria.
-- My choices, for the owner to judge: no boss in this small one, the stones and the leak, and that Pour is saved while the pack is not. The owner's `progress.json` was written by hand, because they had already beaten the Warden.
+- My choices, for the owner to judge: no boss in this small one, the stones and the leak.
+- v0.8.0: skills, the opened gate and both packs came back after a relaunch, a v0.7 save was converted, and a broken save was moved aside. Not tested: the new screen by eye.
 
 Carl, checked on 2026-12-27:
 
@@ -55,6 +56,7 @@ Chat, checked on 2026-12-27:
 - v0.4.1: Escape frees the mouse and a click or Escape grabs it again. On the same kind of private desktop, pushing the pointer outward 40 times left it inside while playing and while the chat box was open, and let it out while free. Walking stopped while free, and dictation still worked.
 - v0.6.0: T talks while the game has focus. With a stand-in recorder, these worked: hold and let go, tap to start and again to send, Escape to cancel, cancelling when another window takes focus, and typing words with a T in them. The real recorder started and cancelled by the same commands.
 - The owner's mouse "seemed to drift off" on v0.5.0. It could not be reproduced: a focused game held the pointer in ten tests, and it got out only when another window took focus.
+- Runaway movement, v0.8.0: the owner reported moving one way without stopping, needing the opposite key. Proven and fixed: holding the left button on a deposit turned into walking when it ran out. A press that has mined no longer walks. A stuck key was not reproduced in ten tests: W and the left button released during a freeze, in the chat box, while dictated words were typed, with the mouse free, and in another window. As a guard, keys the game thinks are held but SDL says are up are let go; it has never been seen to fire. `LogInputs` in the log records what moves the player, and warns about movement with nothing held.
 - Not tested: "mine this one" while pointing, and the notice shown when Carl is asleep.
 - The owner talked to Carl by real dictation at 14:32 and said it works well. One phrase was misheard. Carl praised the graphics, although he cannot see them.
 - The conversation is not saved between sessions.
@@ -69,7 +71,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. Save the pack between sessions, and give resources a use.
+3. Give the solids and gases a use.
 
 ## Other changes today
 
@@ -84,4 +86,4 @@ Relayed by another Claude session on 2026-12-27 as the owner's direction, "desig
 - Carl remembers experiences across sessions and games, and draws on adventures, lessons and teamwork in later talk and decisions.
 - New worlds are built around that partnership.
 
-Today nothing is saved: packs are separate and empty at each launch, and Carl's memory ends with the session.
+Today the packs are separate, though saved, and Carl's memory ends with the session.

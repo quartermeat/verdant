@@ -331,7 +331,7 @@ void AWardenHall::TickWarden(float DeltaSeconds)
         WaveRadius = -1; Wave->SetVisibility(false);
         Exit->SetVisibility(true); ExitLamp->SetVisibility(true);
         const bool bFirst = !Planet->CanPour();
-        Planet->GivePour(TestClock < 0);
+        Planet->Progress.Skills.Add(TEXT("pour"));
         Announce(bFirst ? TEXT("The Warden's heart gives you Pour. You can put back what you took.") : TEXT("The Warden has fallen. A green door opens below the ledge."));
     }
 

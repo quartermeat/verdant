@@ -16,6 +16,28 @@
 #include "PlantShapes.h"
 #include "VerdantHUD.h"
 
+DEFINE_LOG_CATEGORY_STATIC(LogInputs, Log, All);
+
+#if PLATFORM_LINUX
+// Unreal's own copy of SDL knows which keys and buttons are really down.
+extern "C" const bool* SDL_GetKeyboardState(int* Count);
+extern "C" uint32 SDL_GetMouseState(float* X, float* Y);
+extern "C" int SDL_GetScancodeFromKey(uint32 Key, uint16* Modifiers);
+#endif
+
+namespace
+{
+    struct FHeld { FKey Key; uint32 Letter; int32 Scancode; uint32 Button; };
+    const TArray<FHeld>& Watched()
+    {
+        static const TArray<FHeld> Keys = {
+            {EKeys::W, 'w'}, {EKeys::A, 'a'}, {EKeys::S, 's'}, {EKeys::D, 'd'}, {EKeys::F, 'f'}, {EKeys::SpaceBar, ' '},
+            {EKeys::Right, 0, 79}, {EKeys::Left, 0, 80}, {EKeys::Down, 0, 81}, {EKeys::Up, 0, 82},
+            {EKeys::LeftMouseButton, 0, 0, 1}, {EKeys::RightMouseButton, 0, 0, 4}};
+        return Keys;
+    }
+}
+
 AWanderer::AWanderer()
 {
     PrimaryActorTick.bCanEverTick = true;
@@ -76,6 +98,8 @@ void AWanderer::Tick(float DeltaSeconds)
         }
     }
 
+    DropStuckKeys(PC, DeltaSeconds);
+
     if (const AVerdantHUD* HUD = PC->GetHUD<AVerdantHUD>(); HUD && HUD->IsTyping()) { bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
 
     // Middle mouse, C or the gamepad's Y button switches between playing and watching Carl.
@@ -100,11 +124,13 @@ void AWanderer::Tick(float DeltaSeconds)
     UseTool(PC, DeltaSeconds);
 
     const auto Down = [PC](const FKey& A, const FKey& B) { return PC->IsInputKeyDown(A) || PC->IsInputKeyDown(B) ? 1.f : 0.f; };
-    const float Forward = FMath::Clamp(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down) + (PC->IsInputKeyDown(EKeys::LeftMouseButton) && !Target.IsValid() ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
+    const float Forward = FMath::Clamp(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down) + (PC->IsInputKeyDown(EKeys::LeftMouseButton) && !Target.IsValid() && !bPressMined ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
     const float Right = FMath::Clamp(Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left) + Stick(EKeys::Gamepad_LeftX), -1.f, 1.f);
     const FRotator Heading(0, Look.Yaw, 0);
     AddMovementInput(Heading.Vector(), Forward);
     AddMovementInput(FRotationMatrix(Heading).GetUnitAxis(EAxis::Y), Right);
+
+    LogMovement(PC, Forward, Right, DeltaSeconds);
 
     const bool bJumpHeld = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
     if (bJumpHeld) Jump(); else StopJumping();
@@ -114,6 +140,44 @@ void AWanderer::Tick(float DeltaSeconds)
     Stride += Speed * DeltaSeconds * 0.017f;
     const FVector Sway(0, FMath::Sin(Stride * 0.5f) * 1.2f, 72 + FMath::Sin(Stride) * 1.8f * FMath::Min(Speed / 400, 1.f));
     Camera->SetRelativeLocation(FMath::VInterpTo(Camera->GetRelativeLocation(), Sway, DeltaSeconds, 10));
+}
+
+void AWanderer::DropStuckKeys(APlayerController* PC, float DeltaSeconds)
+{
+#if PLATFORM_LINUX
+    const bool* Keys = SDL_GetKeyboardState(nullptr);
+    const uint32 Buttons = SDL_GetMouseState(nullptr, nullptr);
+    FString Stuck;
+    for (const FHeld& H : Watched())
+    {
+        if (!PC->IsInputKeyDown(H.Key)) continue;
+        const int32 Code = H.Letter ? SDL_GetScancodeFromKey(H.Letter, nullptr) : H.Scancode;
+        if (H.Button ? (Buttons & H.Button) == 0 : Code > 0 && !Keys[Code]) Stuck += H.Key.ToString() + TEXT(" ");
+    }
+    StuckFor = Stuck.IsEmpty() ? 0 : StuckFor + DeltaSeconds;
+    if (StuckFor < 0.1f) return;
+    UE_LOG(LogInputs, Warning, TEXT("Let go of stuck keys: %s"), *Stuck);
+    PC->FlushPressedKeys();
+    StuckFor = 0;
+#endif
+}
+
+void AWanderer::LogMovement(APlayerController* PC, float Forward, float Right, float DeltaSeconds)
+{
+    FString Now;
+    for (const FHeld& H : Watched()) if (PC->IsInputKeyDown(H.Key)) Now += H.Key.ToString() + TEXT(" ");
+    for (const FKey& Stick : {EKeys::Gamepad_LeftX, EKeys::Gamepad_LeftY}) if (FMath::Abs(PC->GetInputAnalogKeyState(Stick)) > 0.15f) Now += Stick.ToString() + TEXT(" ");
+    const float Speed = GetVelocity().Size2D();
+    if (Now != Movers)
+    {
+        Movers = Now;
+        UE_LOG(LogInputs, Display, TEXT("Held: %s| forward %.1f right %.1f, speed %.0f"), Now.IsEmpty() ? TEXT("nothing ") : *Now, Forward, Right, Speed);
+    }
+    // Sliding on after the keys are up takes well under a second.
+    const bool bLoose = Forward == 0 && Right == 0 && Speed > 60 && GetCharacterMovement()->IsMovingOnGround();
+    const float Was = LooseFor;
+    LooseFor = bLoose ? LooseFor + DeltaSeconds : 0;
+    if (Was < 1 && LooseFor >= 1) UE_LOG(LogInputs, Warning, TEXT("Moving at %.0f with nothing held, standing on %s"), Speed, *GetNameSafe(GetMovementBase()));
 }
 
 APlanetWorld* AWanderer::GetPlanet()
@@ -136,6 +200,8 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     Target = Planet->FindTarget(Eye, Aim);
     const bool bHeld = bAutoMine || PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::F) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > 0.3f;
     bMining = bHeld && Target.IsValid();
+    if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) bPressMined = false;
+    else if (bMining) bPressMined = true;
     Beam->SetVisibility(bMining);
     const float Kick = bMining ? FMath::Sin(GetWorld()->GetTimeSeconds() * 55) * 0.25f : 0;
     Tool->SetRelativeLocation(FVector(46 + Kick, 21, -17 + Kick * 0.5f));

@@ -1,6 +1,7 @@
 #pragma once
 #include "Dom/JsonObject.h"
 #include "GameFramework/Actor.h"
+#include "Progress.h"
 #include "PlanetWorld.generated.h"
 
 class UHierarchicalInstancedStaticMeshComponent;
@@ -45,6 +46,7 @@ class APlanetWorld : public AActor
 public:
     APlanetWorld();
     virtual void Tick(float DeltaSeconds) override;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     void EnsureBuilt();
     float HeightAt(float X, float Y) const;
 
@@ -60,9 +62,9 @@ public:
     int32 Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds);
     /** The liquid a pack would pour: water first, then whatever there is most of. */
     int32 LiquidIn(const TMap<FString, float>& Pack) const;
-    bool CanPour() const { return bPour; }
-    /** The Warden's reward, kept between sessions when bSave is set. */
-    void GivePour(bool bSave);
+    bool CanPour() const { return Progress.Skills.Contains(TEXT("pour")); }
+    /** What is kept between sessions. */
+    FProgress Progress;
     TArray<FDeposit>& DepositsForDungeon() { return Deposits; }
     int32 KindNamed(const FString& Name) const { return FMath::Max(0, Kinds.IndexOfByPredicate([&](const FResourceKind& K) { return K.Name == Name; })); }
     FString NameOf(const FDeposit& D) const { return D.Label.IsEmpty() ? Kinds[D.Kind].Name : D.Label; }
@@ -74,6 +76,7 @@ public:
     const FResourceKind& Kind(int32 Index) const { return Kinds[Index]; }
 
 private:
+    void Remember(float DeltaSeconds);
     void Refresh();
     bool SectionChanged(const TCHAR* Name);
     void ApplyPlayer();
@@ -115,7 +118,10 @@ private:
     FString TourFolder;
     float TourClock = 0;
     int32 TourStop = -1;
-    bool bBuilt = false, bPour = false;
+    bool bBuilt = false;
+    float UntilSave = 0;
+    TWeakObjectPtr<class AWanderer> Player;
+    TWeakObjectPtr<class ACompanion> Buddy;
     FVector GiantOffset = FVector::ZeroVector;
 
     // Terrain shape, read from the "ground" section.

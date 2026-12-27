@@ -24,6 +24,8 @@ private:
     /** Runs Voxtype's own command: start, stop or cancel. Its Scroll Lock key works as before. */
     void Voice(const TCHAR* Command);
     void TickTalkKey(double Now);
+    /** Shows what the pack just gained or lost, for a few seconds. Otherwise nothing: Carl can be asked. */
+    void DrawPack(const TMap<FString, float>& Pack, UFont* Font, float Unit);
     void DrawThinking(const class ACompanion& Carl, UFont* Font, float Unit);
     void DrawChat(const class ACompanion& Carl, UFont* Font, float Unit);
 
@@ -40,4 +42,7 @@ private:
     double TalkAt = 0, CancelledAt = -10;
     double OpenedAt = 0, ChangedAt = 0;
     float UntilVoice = 0;
+    struct FSeen { float Amount = 0; double At = -100; };
+    TMap<FString, FSeen> Seen;
+    const TMap<FString, float>* SeenPack = nullptr;
 };

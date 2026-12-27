@@ -124,9 +124,10 @@ void ACistern::BeginPlay()
     TArray<FDeposit>& All = Planet->DepositsForDungeon();
     FDeposit& Basin = All[APlanetWorld::GateBasin];
     Basin.Label = TEXT("gate basin"); Basin.bBasin = true; Basin.Full = GateFull; Basin.Left = 0;
+    if ((bOpen = Planet->Progress.Gates.Contains(TEXT("cistern")))) Basin.Left = Basin.Full;
     Basin.Place = FTransform(FQuat::Identity, BasinAt, FVector(1.1f));
     Reset();
-    if (FParse::Param(FCommandLine::Get(), TEXT("CisternTest"))) { TestClock = 0; Planet->GivePour(false); }
+    if (FParse::Param(FCommandLine::Get(), TEXT("CisternTest"))) { TestClock = 0; Planet->Progress.Skills.Add(TEXT("pour")); }
 }
 
 void ACistern::Reset()
@@ -186,7 +187,7 @@ void ACistern::TickGate()
     Basin.Kind = Planet->KindNamed(TEXT("Water"));
     const float Full = Basin.Left / Basin.Full;
     Fill(GateWater, BasinAt, Full);
-    if (!bOpen && Full >= 1) { bOpen = true; Announce(TEXT("The basin is full. The gate wakes!")); }
+    if (!bOpen && Full >= 1) { bOpen = true; Planet->Progress.Gates.Add(TEXT("cistern")); Announce(TEXT("The basin is full. The gate wakes!")); }
     DarkVeil->SetVisibility(!bOpen); LitVeil->SetVisibility(bOpen);
 
     const FVector P = Player->GetActorLocation();

@@ -237,6 +237,9 @@ void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
     TArray<FRow> Rows;
     const double Now = GetWorld()->GetRealTimeSeconds();
     const float Widest = Canvas->ClipX - 48 * Unit;
+    // Only someone without a save needs telling.
+    const APlanetWorld* World = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
+    const bool bHints = World && World->Progress.bNew && Now < 45;
     const auto Add = [&](const FString& Text, FLinearColor Color)
     {
         TArray<FString> Words;
@@ -263,9 +266,9 @@ void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
     }
     if (Carl.OwesReply() && Carl.IsAwake()) Add(TEXT("Carl is thinking..."), Voice * 0.8f);
     if (bListening) Add(bHandsFree ? TEXT("Listening... Press T to send, Escape to cancel.") : TEXT("Listening..."), Hint);
-    else if (Carl.Chat.IsEmpty() && Now < 45) Add(TEXT("Talk to Carl: hold T and speak, or scroll up or press Enter to type."), Hint);
+    else if (Carl.Chat.IsEmpty() && bHints) Add(TEXT("Talk to Carl: hold T and speak, or scroll up or press Enter to type."), Hint);
     if (Veil && !Panel) Add(TEXT("Mouse free. Click here to play."), Hint);
-    else if (Now < 45) Add(TEXT("Press Escape to free the mouse."), Hint);
+    else if (bHints) Add(TEXT("Press Escape to free the mouse."), Hint);
     float Y = Canvas->ClipY - 55 * Unit - Rows.Num() * 20 * Unit;
     float Broad = 0;
     for (const FRow& Row : Rows) { float W, H; GetTextSize(Row.Text, W, H, Font, Unit); Broad = FMath::Max(Broad, W); }
@@ -296,7 +299,7 @@ void AVerdantHUD::DrawHUD()
         Mark = K.Color;
         const bool bBasin = Walker->Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Walker->Target.Deposit].bBasin;
         const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidIn(Walker->Pack) == INDEX_NONE ? TEXT(": you have no liquid to pour") : TEXT(": hold to pour"))
-            : FString::Printf(TEXT("%s (%s)"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]), *K.State);
+            : FString::Printf(TEXT("%s"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]));
         float W, H;
         GetTextSize(Label, W, H, Font, Unit);
         DrawText(Label, FLinearColor(0, 0, 0, 0.8f), CX - W / 2 + Unit, CY + 27 * Unit, Font, Unit);
@@ -314,23 +317,16 @@ void AVerdantHUD::DrawHUD()
             DrawText(Text, Color, X, Top, Font, Size);
         };
         float W, H;
-        const FString Name = Carl->IsAwake() ? FString::Printf(TEXT("Carl, %s"), *Carl->Doing) : FString(TEXT("Carl, asleep"));
+        const FString Name = Carl->IsAwake() ? TEXT("Carl") : TEXT("Carl, asleep");
+        const bool bTag = !Carl->IsAwake() || FVector::Dist(Carl->GetActorLocation(), Walker->GetActorLocation()) > 1500;
         const FVector Above = Project(Carl->GetActorLocation() + FVector(0, 0, 125));
-        if (Above.Z > 0)
+        if (Above.Z > 0 && bTag && !bWatching)
         {
             GetTextSize(Name, W, H, Font, Unit);
             Shadowed(Name, Above.X - W / 2, Above.Y - H, Unit, FLinearColor(0.6f, 0.95f, 1));
         }
         DrawThinking(*Carl, Font, Unit);
         DrawChat(*Carl, Font, Unit);
-        float Top = 24 * Unit;
-        for (const TPair<FString, float>& Item : Carl->Pack)
-        {
-            const FString Line = FString::Printf(TEXT("%s  %d"), *Item.Key, FMath::FloorToInt(Item.Value));
-            GetTextSize(Line, W, H, Font, Unit);
-            Shadowed(Line, Canvas->ClipX - W - 24 * Unit, Top, Unit, FLinearColor(0.6f, 0.95f, 1));
-            Top += 22 * Unit;
-        }
     }
 
     const auto Middle = [&](const FString& Text, float Top, float Size, FLinearColor Color)
@@ -362,10 +358,26 @@ void AVerdantHUD::DrawHUD()
         for (int32 I = 0; I < 3; ++I) Bar(CX + (I * 70 - 103) * Unit, 72 * Unit, 64 * Unit, All[I], Colors[I]);
     }
 
+    DrawPack(bWatching ? Carl->Pack : Walker->Pack, Font, Unit);
+}
+
+void AVerdantHUD::DrawPack(const TMap<FString, float>& Pack, UFont* Font, float Unit)
+{
+    const double Now = GetWorld()->GetTimeSeconds();
+    // What was there when the game or the view began is not news.
+    const bool bFirst = SeenPack != &Pack || Now < 3;
+    if (SeenPack != &Pack) Seen.Reset();
+    SeenPack = &Pack;
     float Y = 24 * Unit;
-    for (const TPair<FString, float>& Item : Walker->Pack)
+    for (const TPair<FString, float>& Item : Pack)
     {
-        DrawText(FString::Printf(TEXT("%s  %d"), *Item.Key, FMath::FloorToInt(Item.Value)), FLinearColor(1, 1, 1, 0.9f), 24 * Unit, Y, Font, Unit);
+        FSeen& Was = Seen.FindOrAdd(Item.Key);
+        if (Was.Amount != Item.Value) { Was.Amount = Item.Value; if (!bFirst) Was.At = Now; }
+        const float Shown = FMath::Clamp(3 - float(Now - Was.At), 0.f, 1.f);
+        if (Shown <= 0) continue;
+        const FString Line = FString::Printf(TEXT("%s  %d"), *Item.Key, FMath::FloorToInt(Item.Value));
+        DrawText(Line, FLinearColor(0, 0, 0, 0.85f * Shown), 25 * Unit, Y + Unit, Font, Unit);
+        DrawText(Line, FLinearColor(1, 1, 1, 0.9f * Shown), 24 * Unit, Y, Font, Unit);
         Y += 22 * Unit;
     }
 }

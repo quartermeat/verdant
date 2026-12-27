@@ -30,4 +30,12 @@ private:
     UPROPERTY() TObjectPtr<class UMaterialInstanceDynamic> BeamMaterial;
     UPROPERTY() TObjectPtr<class UCameraComponent> Camera;
     float Stride = 0;
+    /** This press of the left button has mined something, so it must not start walking when that runs out. */
+    bool bPressMined = false;
+    /** Lets go of keys the game believes are held but the keyboard and mouse say are not. */
+    void DropStuckKeys(class APlayerController* PC, float DeltaSeconds);
+    /** Logs each change in what is moving the player, and any movement nothing asked for. */
+    void LogMovement(class APlayerController* PC, float Forward, float Right, float DeltaSeconds);
+    float StuckFor = 0, LooseFor = 0;
+    FString Movers;
 };
