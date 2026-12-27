@@ -13,6 +13,8 @@
 #include "IHttpRouter.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
 #include "Misc/Paths.h"
 #include "PlanetWorld.h"
 #include "PlantShapes.h"
@@ -26,7 +28,12 @@ DEFINE_LOG_CATEGORY_STATIC(LogCarl, Log, All);
 
 namespace
 {
-    constexpr uint32 Port = 8777;
+    // -CarlPort= lets a test run beside the real game.
+    uint32 CarlPort()
+    {
+        static const uint32 Chosen = [] { uint32 P = 8777; FParse::Value(FCommandLine::Get(), TEXT("-CarlPort="), P); return P; }();
+        return Chosen;
+    }
     const TCHAR* Compass[] = {TEXT("north"), TEXT("northeast"), TEXT("east"), TEXT("southeast"), TEXT("south"), TEXT("southwest"), TEXT("west"), TEXT("northwest")};
     // +X is north and +Y is east.
     FVector Bearing(int32 I) { return FRotator(0, I * 45.f, 0).Vector(); }
@@ -96,7 +103,7 @@ void ACompanion::BeginPlay()
     if (UMaterialInterface* M = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Verdant/M_Beam.M_Beam"))) Beam->SetMaterial(0, BeamMaterial = UMaterialInstanceDynamic::Create(M, this));
     Beam->SetVisibility(false);
 
-    const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(Port);
+    const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(CarlPort());
     if (!Router) return;
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/state")), EHttpServerRequestVerbs::VERB_GET, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnState)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/act")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnAct)));
@@ -110,15 +117,15 @@ void ACompanion::Listen()
 {
     // For about a minute after the last game closes, the system can still hold the port, so Tick keeps trying.
     FHttpServerModule& Http = FHttpServerModule::Get();
-    if (Http.IsListening(Port, Http.GetHttpRouter(Port))) return;
-    const bool bOpen = Http.StartListener(Port).IsValid();
-    UE_LOG(LogCarl, Display, TEXT("Port %u %s"), Port, bOpen ? TEXT("is open for Carl's mind") : TEXT("is busy; trying again soon"));
+    if (Http.IsListening(CarlPort(), Http.GetHttpRouter(CarlPort()))) return;
+    const bool bOpen = Http.StartListener(CarlPort()).IsValid();
+    UE_LOG(LogCarl, Display, TEXT("Port %u %s"), CarlPort(), bOpen ? TEXT("is open for Carl's mind") : TEXT("is busy; trying again soon"));
 }
 
 void ACompanion::EndPlay(const EEndPlayReason::Type Reason)
 {
     if (FHttpServerModule::IsAvailable())
-        if (const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(Port))
+        if (const TSharedPtr<IHttpRouter> Router = FHttpServerModule::Get().GetHttpRouter(CarlPort()))
             for (const FHttpRouteHandle& Route : Routes) if (Route) Router->UnbindRoute(Route);
     Super::EndPlay(Reason);
 }
@@ -193,7 +200,7 @@ void ACompanion::Tick(float DeltaSeconds)
     if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
 
     if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
-    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && (TimeLeft -= DeltaSeconds) <= 0)
+    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && !(Order == EOrder::Pour && Deposit == APlanetWorld::Bowl) && (TimeLeft -= DeltaSeconds) <= 0)
         Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
 
     if (Order == EOrder::Walk)
@@ -214,7 +221,7 @@ void ACompanion::Tick(float DeltaSeconds)
     {
         const TArray<FDeposit>& All = Planet->AllDeposits();
         const bool bSpent = !All.IsValidIndex(Deposit) || All[Deposit].Left <= 0 || All[Deposit].bLocked;
-        if (bSpent && Deposit < APlanetWorld::DungeonDeposits && GetHall() && Hall->bInside && !Hall->IsBeaten())
+        if (bSpent && Deposit < APlanetWorld::WardenDeposits && GetHall() && Hall->bInside && !Hall->IsBeaten())
         {
             if (const int32 Next = NextInFight(); Next != INDEX_NONE)
             {
@@ -231,6 +238,8 @@ void ACompanion::Tick(float DeltaSeconds)
         else if (WalkToward(All[Deposit].Place.GetLocation(), Planet->ToolReach() * 0.45f, DeltaSeconds)) UseTool(Deposit, DeltaSeconds);
     }
 
+    else if (Order == EOrder::Pour) TickPour(DeltaSeconds);
+
     // The chase view behind his shoulder, kept above the ground.
     const FRotator Behind(0, GetActorRotation().Yaw, 0);
     FVector Eye = GetActorLocation() + Behind.RotateVector(FVector(-400, 110, 150));
@@ -240,11 +249,38 @@ void ACompanion::Tick(float DeltaSeconds)
     Camera->SetWorldLocationAndRotation(Eye, (GetActorLocation() + Behind.Vector() * 250 + FVector(0, 0, 40) - Eye).Rotation());
 }
 
+bool ACompanion::InReach(int32 Id) const
+{
+    if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation())) return Id >= Room->FirstId && Id < Room->EndId;
+    return Id == APlanetWorld::GateBasin || Id >= APlanetWorld::DungeonDeposits;
+}
+
+void ACompanion::TickPour(float DeltaSeconds)
+{
+    const TArray<FDeposit>& All = Planet->AllDeposits();
+    const FDeposit& Basin = All[Deposit];
+    const float Near = Planet->ToolReach() * 0.45f;
+    // The Cistern's bowl leaks, so he stays with it, and tops himself up at the spring by reflex.
+    const bool bKeep = Deposit == APlanetWorld::Bowl;
+    if (!bKeep && Basin.Left >= Basin.Full) { Finish(FString::Printf(TEXT("The %s is full."), *Planet->NameOf(Basin))); return; }
+    const int32 Liquid = Planet->LiquidIn(Pack);
+    if (Liquid == INDEX_NONE && !bKeep) { Finish(TEXT("You have no liquid left to pour. Mine some first.")); return; }
+    if (Liquid == INDEX_NONE) bRefilling = true;
+    if (bRefilling)
+    {
+        if (Pack.FindRef(TEXT("Water")) > 120 || (All[APlanetWorld::Spring].Left <= 0 && Liquid != INDEX_NONE)) bRefilling = false;
+        else if (WalkToward(All[APlanetWorld::Spring].Place.GetLocation(), Near, DeltaSeconds) && All[APlanetWorld::Spring].Left > 0) UseTool(APlanetWorld::Spring, DeltaSeconds);
+        return;
+    }
+    if (!WalkToward(Basin.Place.GetLocation(), Near, DeltaSeconds)) return;
+    if (Planet->Pour(Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 50), Planet->Kind(Liquid).Color);
+}
+
 int32 ACompanion::NextInFight()
 {
     const TArray<FDeposit>& All = Planet->AllDeposits();
     // An opening comes first.
-    for (int32 I = 3; I < APlanetWorld::DungeonDeposits; ++I) if (All[I].Left > 0 && !All[I].bLocked) return I;
+    for (int32 I = 3; I < APlanetWorld::WardenDeposits; ++I) if (All[I].Left > 0 && !All[I].bLocked) return I;
     // Then the pool the player is farthest from, which shares the work and still helps with the last one.
     const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
     int32 Best = INDEX_NONE;
@@ -254,9 +290,11 @@ int32 ACompanion::NextInFight()
     return Best;
 }
 
-bool ACompanion::WalkToward(const FVector& To, float Near, float DeltaSeconds)
+bool ACompanion::WalkToward(const FVector& Wanted, float Near, float DeltaSeconds)
 {
     const FVector Here = GetActorLocation();
+    const ADungeon* Room = ADungeon::At(GetWorld(), Here);
+    const FVector To = Room ? Room->Reachable(Wanted) : Wanted;
     const FVector Way = (To - Here) * FVector(1, 1, 0);
     const auto Face = [&](const FVector& D) { SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, D.Rotation().Yaw, 0), DeltaSeconds, 6)); };
     if (Way.Size() < Near) { Face(Way); return true; }
@@ -276,7 +314,7 @@ bool ACompanion::WalkToward(const FVector& To, float Near, float DeltaSeconds)
     Dodge -= DeltaSeconds;
 
     // Indoors the floor is flat, so only outdoor ground needs reading.
-    if (AWardenHall::Contains(Here))
+    if (Room)
     {
         const FVector D = FRotator(0, Way.Rotation().Yaw + (Dodge > 0 ? DodgeAngle : 0), 0).Vector();
         AddMovementInput(D);
@@ -309,11 +347,16 @@ void ACompanion::UseTool(int32 Index, float DeltaSeconds)
     const FResourceKind& Kind = Planet->Kind(D.Kind);
     const float Taken = Planet->Mine(Target, DeltaSeconds);
     Pack.FindOrAdd(Kind.Name) += Taken; Gathered += Taken;
+    ShowBeam(Target.Point, Kind.Color);
+}
+
+void ACompanion::ShowBeam(const FVector& To, const FLinearColor& Color)
+{
     const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0));
     Beam->SetVisibility(true);
-    Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
-    Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));
-    if (BeamMaterial) BeamMaterial->SetVectorParameterValue(TEXT("Color"), Kind.Color);
+    Beam->SetWorldLocationAndRotation(Muzzle, (To - Muzzle).Rotation());
+    Beam->SetWorldScale3D(FVector((To - Muzzle).Size(), 1, 1));
+    if (BeamMaterial) BeamMaterial->SetVectorParameterValue(TEXT("Color"), Color);
 }
 
 bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
@@ -333,10 +376,13 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     // The nearest two full deposits of each kind.
     const TArray<FDeposit>& All = Planet->AllDeposits();
     TMap<int32, TArray<TPair<float, int32>>> Near;
-    const bool bIndoors = AWardenHall::Contains(Here) && GetHall();
-    if (bIndoors) O->SetObjectField(TEXT("hall"), Hall->Describe());
-    for (int32 I = bIndoors ? 0 : APlanetWorld::DungeonDeposits; I < (bIndoors ? APlanetWorld::DungeonDeposits : All.Num()); ++I)
-        if (All[I].Left > 0 && !All[I].bLocked) Near.FindOrAdd(All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
+    const ADungeon* Room = ADungeon::At(GetWorld(), Here);
+    const bool bIndoors = Room != nullptr;
+    if (Room) O->SetObjectField(TEXT("hall"), Room->Describe());
+    O->SetBoolField(TEXT("can_pour"), Planet->CanPour());
+    // Basins are listed apart, so a nearer pool never hides one.
+    for (int32 I = 0; I < All.Num(); ++I)
+        if ((All[I].Left > 0 || All[I].bBasin) && !All[I].bLocked && InReach(I)) Near.FindOrAdd(All[I].bBasin ? INDEX_NONE : All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
     TArray<TSharedPtr<FJsonValue>> Deposits;
     for (TPair<int32, TArray<TPair<float, int32>>>& Kind : Near)
     {
@@ -347,7 +393,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
             E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
             E->SetStringField(TEXT("name"), Planet->NameOf(D));
-            E->SetStringField(TEXT("state"), Planet->Kind(D.Kind).State);
+            E->SetStringField(TEXT("state"), D.bBasin ? FString::Printf(TEXT("basin to pour into, %d%% full"), FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
             E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
             E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
             E->SetNumberField(TEXT("amount"), FMath::RoundToInt(D.Left));
@@ -432,17 +478,27 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     }
     double Id = -1, Far = 0;
     const FVector Here = GetActorLocation();
-    const bool bIndoors = AWardenHall::Contains(Here);
+    const ADungeon* Room = ADungeon::At(GetWorld(), Here);
     StopWithin = 200;
     if (Action == TEXT("mine") || Action == TEXT("go"))
     {
         const bool bMine = Action == TEXT("mine");
         const TArray<FDeposit>& All = Planet->AllDeposits();
-        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || (Id < APlanetWorld::DungeonDeposits) != bIndoors) return Refuse(TEXT("no deposit has that id"));
+        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || !InReach(int32(Id))) return Refuse(TEXT("no deposit has that id"));
+        if (bMine && All[int32(Id)].bBasin) return Refuse(TEXT("that is a basin: pour into it instead"));
         if (bMine && All[int32(Id)].bLocked) return Refuse(TEXT("the Warden is sealed: its armour opens only while all three pools are dry, and its heart only after all the armour is gone"));
         if (bMine && All[int32(Id)].Left <= 0) return Refuse(TEXT("that deposit is empty"));
         Order = bMine ? EOrder::Mine : EOrder::Walk; StopWithin = bMine ? 200 : 500; Deposit = int32(Id); Goal = All[Deposit].Place.GetLocation();
         Doing = (bMine ? TEXT("mining ") : TEXT("going to the ")) + Planet->NameOf(All[Deposit]);
+    }
+    else if (Action == TEXT("pour"))
+    {
+        const TArray<FDeposit>& All = Planet->AllDeposits();
+        if (!Planet->CanPour()) return Refuse(TEXT("you can not pour yet: the Warden holds that ability"));
+        if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || !InReach(int32(Id)) || !All[int32(Id)].bBasin) return Refuse(TEXT("no basin has that id"));
+        if (Id != APlanetWorld::Bowl && Planet->LiquidIn(Pack) == INDEX_NONE) return Refuse(TEXT("you have no liquid to pour: mine some first"));
+        Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
+        Doing = TEXT("pouring into the ") + Planet->NameOf(All[Deposit]);
     }
     else if (Action == TEXT("walk"))
     {
@@ -451,7 +507,7 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         for (int32 I = 0; I < 8; ++I) if (Toward.Equals(Compass[I], ESearchCase::IgnoreCase)) Way = I;
         if (Way == INDEX_NONE) return Refuse(TEXT("direction must be a compass direction such as northeast"));
         Order = EOrder::Walk; Goal = Here + Bearing(Way) * FMath::Clamp(Far, 5., 300.) * 100;
-        if (bIndoors) Goal = AWardenHall::ClampInside(Goal);
+        if (Room) Goal = Room->Clamp(Goal);
         else if (Planet->HeightAt(Goal.X, Goal.Y) < Planet->WaterHeight() + 20) { Order = EOrder::None; return Refuse(TEXT("that spot is under a lake")); }
         Doing = FString::Printf(TEXT("walking %s"), Compass[Way]);
     }

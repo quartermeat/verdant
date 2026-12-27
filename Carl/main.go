@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -16,10 +17,10 @@ import (
 	"time"
 )
 
-const (
-	game  = "http://127.0.0.1:8777"
-	model = "http://127.0.0.1:11439"
-)
+const model = "http://127.0.0.1:11439"
+
+// VERDANT_PORT points a test's Carl at a test game started with -CarlPort.
+var game = "http://127.0.0.1:" + cmp.Or(os.Getenv("VERDANT_PORT"), "8777")
 
 const rules = `You are Carl, a small hovering robot who has landed on Verdant, a lush alien planet, with your friend. You are really playing this game: your body does what you choose. Your friend is the player beside you, and talking with them matters more than anything else you do.
 
@@ -30,11 +31,18 @@ When your friend has just spoken:
 - Their wishes come before your own goals and hold until they change them. If they said to wait or stay, use "wait". If they said to stay with them, use "follow".
 - "This one" or "that" usually means what they are pointing at. "Come here" means "friend".
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
-- Be honest. You can only mine, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items or building, say you can't do that yet. Talk only about things in your senses, and never invent any.
+- Be honest. You can only mine, pour, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items or building, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
 On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
 
-When your senses include "hall", you are in a dungeon with a boss, the Warden:
+When "can_pour" is true, the Warden's defeat has taught you and your friend to pour: you can put liquid from your pack into a basin with "pour" and the basin's id. Liquids are Water, Nectar and Mercuria. A full gate basin opens the gate beside it. Outside, pour only when your friend asks or agrees.
+
+When your senses include "hall" and its place is the Cistern:
+- Pouring into the stone bowl raises water in a pit, and three stones float up on it so your friend can cross to the green door. The pit leaks, so the stones sink when nobody pours.
+- You stay on the first ledge. Once you "pour" into the bowl you keep it full by yourself and refill at the spring, until your friend wants something else. When they get across, you go out together.
+- Suggest that you hold the water up while they cross, and start when they ask or agree.
+
+When your senses include "hall" and its place is the Warden's hall, you face a boss, the Warden:
 - The ledge is safe. While your friend is up there, stay with "wait" and plan together: talk about what you both see. If they told you to stay, wait or leave it to them, use "wait" and keep waiting whatever happens, even if the fight starts or goes badly, until they say otherwise. Otherwise start when they drop down.
 - Each of you drains one pool in 20 seconds, two people on one pool take 10, and a dry pool refills after 38 seconds. Half-drained pools fill back up when left alone.
 - Once the fight starts, mine the pool you agreed on, or one your friend is not at. From there your body fights on by itself: the next pool, the armour, then the heart. Give a new order only when your friend wants something else.
@@ -45,6 +53,7 @@ When your senses include "hall", you are in a dungeon with a boss, the Warden:
 Reply with one JSON object. "do" is one of:
 - mine: walk to the deposit "id" and collect everything in it
 - go: walk to the deposit "id" and stand ready without mining
+- pour: walk to the basin "id" and pour liquid into it
 - walk: explore, with "direction" and "metres" from 5 to 300
 - friend: walk to your friend once
 - follow: stay beside your friend wherever they go, until they ask for something else
@@ -64,6 +73,7 @@ type state struct {
 	Friend     json.RawMessage `json:"friend"`
 	Chat       []chatLine      `json:"chat"`
 	Hall       json.RawMessage `json:"hall"`
+	CanPour    bool            `json:"can_pour"`
 }
 
 type chatLine struct {
@@ -159,7 +169,7 @@ func loadedModel() (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "go", "walk", "friend", "follow", "wait", "reply", "jump"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump"}},
 	"id":        map[string]any{"type": "integer"},
 	"direction": map[string]any{"enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
 	"metres":    map[string]any{"type": "integer"},
@@ -179,7 +189,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
@@ -279,7 +289,7 @@ func main() {
 			event = ""
 		}
 		// Mid-fight his body carries on by itself, and thinking would only slow the picture.
-		if event != "" && message == 0 && s.Busy && strings.HasPrefix(s.Doing, "mining") {
+		if event != "" && message == 0 && s.Busy && (strings.HasPrefix(s.Doing, "mining") || strings.HasPrefix(s.Doing, "pouring")) {
 			noticed, event = eventID, ""
 		}
 		if s.Busy && message == 0 && event == "" {

@@ -1,6 +1,7 @@
 #include "VerdantHUD.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "EngineUtils.h"
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
@@ -293,7 +294,9 @@ void AVerdantHUD::DrawHUD()
     {
         const FResourceKind& K = Planet->Kind(Walker->Target.Kind);
         Mark = K.Color;
-        const FString Label = FString::Printf(TEXT("%s (%s)"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]), *K.State);
+        const bool bBasin = Walker->Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Walker->Target.Deposit].bBasin;
+        const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidIn(Walker->Pack) == INDEX_NONE ? TEXT(": you have no liquid to pour") : TEXT(": hold to pour"))
+            : FString::Printf(TEXT("%s (%s)"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]), *K.State);
         float W, H;
         GetTextSize(Label, W, H, Font, Unit);
         DrawText(Label, FLinearColor(0, 0, 0, 0.8f), CX - W / 2 + Unit, CY + 27 * Unit, Font, Unit);
@@ -330,16 +333,22 @@ void AVerdantHUD::DrawHUD()
         }
     }
 
+    const auto Middle = [&](const FString& Text, float Top, float Size, FLinearColor Color)
+    {
+        float W, H;
+        GetTextSize(Text, W, H, Font, Size);
+        // Narrow windows shrink the line instead of cutting it off.
+        if (const float Room = Canvas->ClipX - 20 * Unit; W > Room) { Size *= Room / W; W = Room; }
+        DrawText(Text, FLinearColor(0, 0, 0, 0.85f), CX - W / 2 + Unit, Top + Unit, Font, Size);
+        DrawText(Text, Color, CX - W / 2, Top, Font, Size);
+    };
+    const ADungeon* Newest = nullptr;
+    for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) if (!Newest || It->EventAt > Newest->EventAt) Newest = *It;
+    if (Newest && GetWorld()->GetTimeSeconds() - Newest->EventAt < 6) Middle(Newest->Event.Replace(TEXT("Your friend"), TEXT("You"), ESearchCase::CaseSensitive).Replace(TEXT("your friend"), TEXT("you"), ESearchCase::CaseSensitive), 92 * Unit, 1.3f * Unit, FLinearColor::White);
+
     if (const AWardenHall* Hall = Cast<AWardenHall>(UGameplayStatics::GetActorOfClass(this, AWardenHall::StaticClass())); Hall && Hall->bInside)
     {
         const TArray<FDeposit>& All = Planet->AllDeposits();
-        const auto Middle = [&](const FString& Text, float Top, float Size, FLinearColor Color)
-        {
-            float W, H;
-            GetTextSize(Text, W, H, Font, Size);
-            DrawText(Text, FLinearColor(0, 0, 0, 0.85f), CX - W / 2 + Unit, Top + Unit, Font, Size);
-            DrawText(Text, Color, CX - W / 2, Top, Font, Size);
-        };
         const auto Bar = [&](float X, float Top, float W, const FDeposit& D, FLinearColor Color)
         {
             DrawRect(FLinearColor(0, 0, 0, 0.55f), X, Top, W, 7 * Unit);
@@ -351,7 +360,6 @@ void AVerdantHUD::DrawHUD()
         Bar(CX - 103 * Unit, 57 * Unit, 204 * Unit, All[7], FLinearColor(1, 0.65f, 0.2f));
         const FLinearColor Colors[] = {FLinearColor(1, 0.2f, 0.15f), FLinearColor(0.2f, 0.5f, 1), FLinearColor(1, 0.75f, 0.15f)};
         for (int32 I = 0; I < 3; ++I) Bar(CX + (I * 70 - 103) * Unit, 72 * Unit, 64 * Unit, All[I], Colors[I]);
-        if (GetWorld()->GetTimeSeconds() - Hall->EventAt < 5) Middle(Hall->Event.Replace(TEXT("Your friend"), TEXT("You")).Replace(TEXT("your friend"), TEXT("you")), 92 * Unit, 1.3f * Unit, FLinearColor::White);
     }
 
     float Y = 24 * Unit;

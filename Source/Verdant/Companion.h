@@ -46,7 +46,7 @@ public:
     double ThinkingFor() const;
 
 private:
-    enum class EOrder : uint8 { None, Walk, Mine, Come, Follow, Wait };
+    enum class EOrder : uint8 { None, Walk, Mine, Pour, Come, Follow, Wait };
     void AddLine(FChatLine::EWho Who, const FString& Text);
     bool OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
@@ -58,8 +58,12 @@ private:
     /** Steers one tick toward Goal. True once within Near of it. */
     bool WalkToward(const FVector& Goal, float Near, float DeltaSeconds);
     void UseTool(int32 Deposit, float DeltaSeconds);
+    void ShowBeam(const FVector& To, const FLinearColor& Color);
     /** Once fighting, he goes from pool to armour to heart by reflex; thinking about each step held up the player. INDEX_NONE when there is nothing yet. */
     int32 NextInFight();
+    void TickPour(float DeltaSeconds);
+    /** Whether he can walk to this deposit from where he is: each dungeon room keeps its own. */
+    bool InReach(int32 Id) const;
 
     class AWardenHall* GetHall();
     UPROPERTY() TObjectPtr<AWardenHall> Hall;
@@ -71,6 +75,7 @@ private:
     UPROPERTY() TObjectPtr<class UCameraComponent> Camera;
 
     EOrder Order = EOrder::None;
+    bool bRefilling = false;
     int32 Deposit = INDEX_NONE, OrderCount = 0, Stuck = 0, LineCount = 0;
     FVector Goal = FVector::ZeroVector, Checkpoint = FVector::ZeroVector;
     float Gathered = 0, StopWithin = 200, TimeLeft = 0, UntilCheck = 0, Dodge = 0, DodgeAngle = 0, UntilListen = 3;

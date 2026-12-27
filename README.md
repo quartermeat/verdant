@@ -10,7 +10,7 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 |---|---|---|---|
 | Look | mouse | move | right stick |
 | Walk | WASD or arrows | hold left button on open ground | left stick |
-| Mine | F | hold left button on a resource | right trigger |
+| Mine, or pour into a basin | F | hold left button on it | right trigger |
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
 | Talk to Carl | hold T and speak, or tap T to start and again to send; Enter to type | scroll up, then click to send | |
@@ -39,6 +39,18 @@ You land facing a stone gate. Walk into it, and you and Carl stand on a safe led
 
 The fight's numbers are at the top of `Source/Verdant/WardenHall.cpp`. For testing, `-FightTest` plays your part with Carl, `-FightExit` checks the way out after a win, `-FightSolo` tries it alone, and `-FightWatch` checks the wave and the way out.
 
+## Pour, and the Cistern
+
+Beating the Warden gives you and Carl **Pour**: aim at a basin and hold the mining button to put back liquid you have collected, water first. Pour is saved in `Saved/progress.json`, so you keep it after closing the game. Delete that file to earn it again.
+
+A second gate stands to the left of the Warden's, sealed, with a dry basin beside it. Fill the basin and the gate opens for that session. Inside is a room of about five minutes that teaches Pour:
+
+- Water poured into the stone bowl fills a deep pit, and three stones float up on it to make a path to the green door.
+- The pit leaks. Carl can hold the water up while you cross: he pours and refills at the spring by himself until you ask for something else.
+- Falling in washes you back to the ledge.
+
+There is no boss here. The numbers are at the top of `Source/Verdant/Cistern.cpp`. `-CisternTest` plays your part with Carl. Add `-nullrhi -CarlPort=8778`, and start his mind with `VERDANT_PORT=8778`, to test beside a running game without using the graphics card.
+
 ## Carl
 
 ![Carl mining gas](docs/carl.png)
@@ -51,7 +63,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
+- His moves are `mine`, `pour`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

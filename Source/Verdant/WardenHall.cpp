@@ -1,5 +1,6 @@
 #include "WardenHall.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Cistern.h"
 #include "Companion.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -14,8 +15,10 @@
 #include "PlanetWorld.h"
 #include "PlantShapes.h"
 #include "Wanderer.h"
+#include "HallShapes.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogWarden, Log, All);
+using namespace HallShapes;
 
 namespace
 {
@@ -35,40 +38,9 @@ namespace
     const TCHAR* PoolNames[] = {TEXT("red pool"), TEXT("blue pool"), TEXT("gold pool")};
     const TCHAR* PlateNames[] = {TEXT("front armour"), TEXT("right armour"), TEXT("back armour"), TEXT("left armour")};
     const FLinearColor PoolColors[] = {FLinearColor(1, 0.12f, 0.08f), FLinearColor(0.08f, 0.35f, 1), FLinearColor(1, 0.65f, 0.08f)};
-    const FLinearColor Stone(0.16f, 0.15f, 0.17f, 0), DarkStone(0.07f, 0.065f, 0.08f, 0), PaleStone(0.3f, 0.28f, 0.27f, 0);
 
     FVector PoolAt(int32 I) { return Centre + FRotator(0, I * 120.f, 0).Vector() * 2100; }
     FVector LedgeSpot(float Y) { return Centre + FVector(-2380, Y, LedgeTop + 95); }
-
-    FVector Round(float Degrees, float R, float Z) { return FVector(FMath::Cos(FMath::DegreesToRadians(Degrees)) * R, FMath::Sin(FMath::DegreesToRadians(Degrees)) * R, Z); }
-    void Quad(FShape& S, FVector A, FVector B, FVector C, FVector D, FVector Facing, FLinearColor Color)
-    {
-        S.Tri(A, B, C, Facing, Color, 0, 0, 0);
-        S.Tri(A, C, D, Facing, Color, 0, 0, 0);
-    }
-    void Slab(FShape& S, FVector At, FVector H, FLinearColor Color)
-    {
-        for (int32 Axis = 0; Axis < 3; ++Axis)
-            for (const float Side : {-1.f, 1.f})
-            {
-                FVector N = FVector::ZeroVector, U = N, V = N;
-                N[Axis] = Side; U[(Axis + 1) % 3] = H[(Axis + 1) % 3]; V[(Axis + 2) % 3] = H[(Axis + 2) % 3];
-                const FVector C = At + N * H[Axis];
-                Quad(S, C - U - V, C + U - V, C + U + V, C - U + V, N, Color);
-            }
-    }
-    /** A lathe-turned stone: pairs of height and radius, faceted. */
-    void Turned(FShape& S, FVector At, TArray<FVector2f> Profile, int32 Facets, FLinearColor Color)
-    {
-        for (int32 I = 0; I + 1 < Profile.Num(); ++I)
-            for (int32 K = 0; K < Facets; ++K)
-            {
-                const float A = 360.f * K / Facets, B = 360.f * (K + 1) / Facets;
-                const FVector Out = Round((A + B) / 2, 1, 0) + FVector(0, 0, (Profile[I].Y - Profile[I + 1].Y) / FMath::Max(1.f, FMath::Abs(Profile[I + 1].X - Profile[I].X)));
-                const FLinearColor Shade = Color * (0.85f + 0.3f * FMath::Frac(FMath::Sin(K * 12.9f + I * 78.2f) * 43758.5f));
-                Quad(S, At + Round(A, Profile[I].Y, Profile[I].X), At + Round(B, Profile[I].Y, Profile[I].X), At + Round(B, Profile[I + 1].Y, Profile[I + 1].X), At + Round(A, Profile[I + 1].Y, Profile[I + 1].X), Out, FLinearColor(Shade.R, Shade.G, Shade.B, Color.A));
-            }
-    }
 
     FShape Room()
     {
@@ -91,22 +63,6 @@ namespace
         Slab(S, FVector((LedgeEdge - Radius) / 2, 0, LedgeTop / 2), FVector((LedgeEdge + Radius) / 2, LedgeHalf, LedgeTop / 2), PaleStone);
         Slab(S, FVector(-2600, 420, LedgeTop + 22), FVector(40, 170, 22), Stone);
         for (int32 I = 0; I < 3; ++I) Turned(S, PoolAt(I) - Centre, {{0, 420}, {30, 400}, {34, 350}, {2, 335}}, 24, PaleStone);
-        return S;
-    }
-    FShape Doorway(FLinearColor Glow)
-    {
-        // Faces +X, with a glowing veil.
-        FShape S;
-        for (const float Side : {-1.f, 1.f}) Turned(S, FVector(0, Side * 190, -120), {{0, 85}, {150, 75}, {180, 55}, {470, 50}, {500, 80}}, 7, PaleStone);
-        Slab(S, FVector(0, 0, 420), FVector(75, 290, 50), Stone);
-        Slab(S, FVector(0, 0, 495), FVector(55, 170, 30), PaleStone);
-        Slab(S, FVector(-10, 0, 130), FVector(4, 150, 245), Glow);
-        return S;
-    }
-    FShape Disc(FLinearColor Color)
-    {
-        FShape S;
-        for (int32 I = 0; I < 32; ++I) S.Tri(FVector::ZeroVector, Round(I * 11.25f, 340, 0), Round((I + 1) * 11.25f, 340, 0), FVector::UpVector, Color, 0, 0, 0);
         return S;
     }
     FShape WaveRing()
@@ -151,8 +107,7 @@ namespace
 
 AWardenHall::AWardenHall()
 {
-    PrimaryActorTick.bCanEverTick = true;
-    RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+    FirstId = 0; EndId = APlanetWorld::WardenDeposits;
     Warden = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Warden"));
     Warden->SetupAttachment(RootComponent);
     Warden->InitCapsuleSize(130, 260);
@@ -169,43 +124,9 @@ FVector AWardenHall::ClampInside(const FVector& P)
     return Centre + D.GetClampedToMaxSize(Radius - 350);
 }
 
-UStaticMeshComponent* AWardenHall::Part(const FShape& Shape, const TCHAR* Material, USceneComponent* Parent)
-{
-    UStaticMeshComponent* C = NewObject<UStaticMeshComponent>(this);
-    C->SetupAttachment(Parent);
-    C->SetStaticMesh(Shape.Build(this));
-    C->SetMaterial(0, LoadObject<UMaterialInterface>(nullptr, *FString::Printf(TEXT("/Game/Verdant/%s.%s"), Material, Material)));
-    C->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-    C->RegisterComponent();
-    return C;
-}
-
-UPointLightComponent* AWardenHall::Lamp(const FVector& At, FLinearColor Color, float Candelas, float Reach)
-{
-    UPointLightComponent* L = NewObject<UPointLightComponent>(this);
-    L->SetupAttachment(RootComponent);
-    L->SetMobility(EComponentMobility::Movable);
-    L->IntensityUnits = ELightUnits::Candelas;
-    L->SetIntensity(Candelas); L->SetLightColor(Color); L->SetAttenuationRadius(Reach); L->SetCastShadows(false);
-    L->RegisterComponent();
-    L->SetWorldLocation(At);
-    return L;
-}
-
-void AWardenHall::Block(const FVector& At, const FVector& Half, float Yaw)
-{
-    UBoxComponent* B = NewObject<UBoxComponent>(this);
-    B->SetupAttachment(RootComponent);
-    B->SetBoxExtent(Half);
-    B->SetCollisionProfileName(TEXT("BlockAll"));
-    B->RegisterComponent();
-    B->SetWorldLocationAndRotation(At, FRotator(0, Yaw, 0));
-}
-
 void AWardenHall::BeginPlay()
 {
     Super::BeginPlay();
-    Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
 
     Part(Room(), TEXT("M_Ground"), RootComponent)->SetWorldLocation(Centre);
     Block(Centre - FVector(0, 0, 100), FVector(Radius + 300, Radius + 300, 100));
@@ -285,12 +206,6 @@ void AWardenHall::Reset()
     Exit->SetVisibility(false); ExitLamp->SetVisibility(false);
 }
 
-void AWardenHall::Announce(const FString& Text)
-{
-    UE_LOG(LogWarden, Display, TEXT("%s"), *Text);
-    Event = Text; EventAt = GetWorld()->GetTimeSeconds(); ++EventId;
-}
-
 FString AWardenHall::Mood() const
 {
     switch (State)
@@ -316,17 +231,6 @@ void AWardenHall::SetMood(EMood Next)
     }
 }
 
-void AWardenHall::Send(ACharacter* Who, const FVector& To, float Yaw)
-{
-    Who->GetCharacterMovement()->StopMovementImmediately();
-    Who->TeleportTo(To, FRotator(0, Yaw, 0), false, true);
-    if (APlayerController* PC = Cast<APlayerController>(Who->GetController()))
-    {
-        PC->SetControlRotation(FRotator(-8, Yaw, 0));
-        PC->PlayerCameraManager->StartCameraFade(1, 0, 0.9f, FLinearColor::Black);
-    }
-}
-
 void AWardenHall::Enter()
 {
     Reset();
@@ -342,7 +246,8 @@ void AWardenHall::Leave()
     bInside = false;
     Planet->SetIndoors(false);
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 500;
-    const float Yaw = (-FVector(G, 0)).Rotation().Yaw;
+    const FVector2D Look = State == EMood::Fallen ? ACistern::GatePlace() - G : -G;
+    const float Yaw = FVector(Look, 0).Rotation().Yaw;
     Send(Player, FVector(G, Planet->HeightAt(G.X, G.Y) + 120), Yaw);
     if (Carl) { Send(Carl, FVector(G.X + 150, G.Y - 200, Planet->HeightAt(G.X + 150, G.Y - 200) + 120), Yaw); Carl->Interrupt(TEXT("You and your friend are back outside.")); }
     WaveRadius = -1; Wave->SetVisibility(false);
@@ -351,9 +256,7 @@ void AWardenHall::Leave()
 void AWardenHall::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
-    if (!Player) Player = UGameplayStatics::GetPlayerCharacter(this, 0);
-    if (!Carl) Carl = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()));
-    if (!Player || !Planet) return;
+    if (!FindPeople()) return;
     if (TestClock >= 0) TestFight(DeltaSeconds);
     const FVector P = Player->GetActorLocation();
     if (!bInside)
@@ -427,7 +330,9 @@ void AWardenHall::TickWarden(float DeltaSeconds)
         for (int32 I = 0; I < 3; ++I) All[I].Left = 0;
         WaveRadius = -1; Wave->SetVisibility(false);
         Exit->SetVisibility(true); ExitLamp->SetVisibility(true);
-        Announce(TEXT("The Warden has fallen. A green door opens below the ledge."));
+        const bool bFirst = !Planet->CanPour();
+        Planet->GivePour(TestClock < 0);
+        Announce(bFirst ? TEXT("The Warden's heart gives you Pour. You can put back what you took.") : TEXT("The Warden has fallen. A green door opens below the ledge."));
     }
 
     // It only fights people on the floor.
@@ -505,6 +410,7 @@ TSharedRef<FJsonObject> AWardenHall::Describe() const
     const TArray<FDeposit>& All = Planet->AllDeposits();
     const double Now = GetWorld()->GetTimeSeconds();
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    O->SetStringField(TEXT("place"), TEXT("the Warden's hall"));
     O->SetStringField(TEXT("inscription"), TEXT("While its waters run, the Warden cannot break."));
     O->SetStringField(TEXT("warden"), Mood());
     int32 Left = 0;

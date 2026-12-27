@@ -25,6 +25,8 @@ struct FDeposit
     /** Dungeon targets carry their own name, and can be sealed. */
     FString Label;
     bool bLocked = false;
+    /** A basin takes liquid instead of giving it; Left is how full it is. */
+    bool bBasin = false;
 };
 
 /** What the mining tool is pointed at. Deposit is INDEX_NONE for open lake water, which never runs out. */
@@ -52,14 +54,22 @@ public:
     /** Share of the target left, from 0 to 1. */
     float Remaining(const FMineTarget& Target) const;
     const TArray<FDeposit>& AllDeposits() const { return Deposits; }
-    /** The first deposits belong to the dungeon, which fills, empties and moves them itself. */
-    static constexpr int32 DungeonDeposits = 8;
+    /** The first deposits belong to the dungeons, which fill, empty and move them themselves: the Warden's, the next gate's basin, then the Cistern's. */
+    static constexpr int32 WardenDeposits = 8, GateBasin = 8, Spring = 9, Bowl = 10, DungeonDeposits = 11;
+    /** Moves up to one tick's worth of liquid from a pack into a basin. Returns the liquid's kind, or INDEX_NONE if none moved. */
+    int32 Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds);
+    /** The liquid a pack would pour: water first, then whatever there is most of. */
+    int32 LiquidIn(const TMap<FString, float>& Pack) const;
+    bool CanPour() const { return bPour; }
+    /** The Warden's reward, kept between sessions when bSave is set. */
+    void GivePour(bool bSave);
     TArray<FDeposit>& DepositsForDungeon() { return Deposits; }
     int32 KindNamed(const FString& Name) const { return FMath::Max(0, Kinds.IndexOfByPredicate([&](const FResourceKind& K) { return K.Name == Name; })); }
     FString NameOf(const FDeposit& D) const { return D.Label.IsEmpty() ? Kinds[D.Kind].Name : D.Label; }
     /** Puts out the sun and sky while the player is inside a closed room. */
     void SetIndoors(bool bIndoors);
     float ToolReach() const { return Reach; }
+    float PourSpeed() const { return 30; }
     float WaterHeight() const { return WaterLevel; }
     const FResourceKind& Kind(int32 Index) const { return Kinds[Index]; }
 
@@ -105,7 +115,7 @@ private:
     FString TourFolder;
     float TourClock = 0;
     int32 TourStop = -1;
-    bool bBuilt = false;
+    bool bBuilt = false, bPour = false;
     FVector GiantOffset = FVector::ZeroVector;
 
     // Terrain shape, read from the "ground" section.

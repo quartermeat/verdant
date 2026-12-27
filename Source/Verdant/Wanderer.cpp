@@ -140,8 +140,14 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     const float Kick = bMining ? FMath::Sin(GetWorld()->GetTimeSeconds() * 55) * 0.25f : 0;
     Tool->SetRelativeLocation(FVector(46 + Kick, 21, -17 + Kick * 0.5f));
     if (!bMining) return;
-    const FResourceKind& Kind = Planet->Kind(Target.Kind);
-    Pack.FindOrAdd(Kind.Name) += Planet->Mine(Target, DeltaSeconds);
+    int32 Flowing = Target.Kind;
+    if (Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Target.Deposit].bBasin)
+    {
+        Flowing = Planet->Pour(Pack, Target.Deposit, DeltaSeconds);
+        if (Flowing == INDEX_NONE) { bMining = false; Beam->SetVisibility(false); return; }
+    }
+    const FResourceKind& Kind = Planet->Kind(Flowing);
+    if (!Planet->AllDeposits().IsValidIndex(Target.Deposit) || !Planet->AllDeposits()[Target.Deposit].bBasin) Pack.FindOrAdd(Kind.Name) += Planet->Mine(Target, DeltaSeconds);
     const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0));
     Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
     Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));

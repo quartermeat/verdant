@@ -21,6 +21,7 @@
 #include "UnrealClient.h"
 #include "Wanderer.h"
 #include "WardenHall.h"
+#include "Cistern.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogVerdant, Log, All);
 
@@ -53,7 +54,8 @@ namespace
         return Sum;
     }
     // Nothing grows in front of the dungeon.
-    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750; }
+    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), ACistern::GatePlace()) < 750; }
+    FString ProgressPath() { return FPaths::ProjectSavedDir() / TEXT("progress.json"); }
     FString ConfigPath() { return FPaths::ProjectDir() / TEXT("World/planet.json"); }
 }
 
@@ -77,7 +79,13 @@ APlanetWorld::APlanetWorld()
     Post->bUnbound = true;
 }
 
-void APlanetWorld::EnsureBuilt() { if (!bBuilt) Refresh(); }
+void APlanetWorld::EnsureBuilt()
+{
+    if (bBuilt) return;
+    FString Progress;
+    bPour = FFileHelper::LoadFileToString(Progress, *ProgressPath(), FFileHelper::EHashOptions::None, FILEREAD_Silent) && Progress.Contains(TEXT("\"pour\": true"));
+    Refresh();
+}
 
 void APlanetWorld::Tick(float DeltaSeconds)
 {
@@ -412,7 +420,7 @@ FMineTarget APlanetWorld::FindTarget(const FVector& Eye, const FVector& Aim) con
         const float Scale = D.Place.GetScale3D().X;
         const FVector Middle = D.Place.GetLocation() + FVector(0, 0, 70 * Scale);
         const float Along = (Middle - Eye) | Aim;
-        if (D.Left <= 0 || D.bLocked || !Kinds.IsValidIndex(D.Kind) || Along < 0 || Along > Nearest) continue;
+        if ((D.Left <= 0 && !D.bBasin) || D.bLocked || !Kinds.IsValidIndex(D.Kind) || Along < 0 || Along > Nearest) continue;
         if (FVector::DistSquared(Eye + Aim * Along, Middle) > FMath::Square(125 * Scale)) continue;
         Nearest = Along;
         Best.Kind = D.Kind; Best.Deposit = I; Best.Point = Eye + Aim * Along;
@@ -433,12 +441,44 @@ float APlanetWorld::Mine(const FMineTarget& Target, float DeltaSeconds)
     const float Bite = Rate * DeltaSeconds;
     if (Target.Deposit == INDEX_NONE) return Bite;
     FDeposit& D = Deposits[Target.Deposit];
+    if (D.bBasin) return 0;
     const float Taken = FMath::Min(Bite, D.Left);
     D.Left -= Taken;
     if (Target.Deposit < DungeonDeposits) return Taken;
     if (D.Left <= 0) D.RegrowAt = GetWorld()->GetTimeSeconds() + RegrowSeconds;
     ShowDeposit(D);
     return Taken;
+}
+
+int32 APlanetWorld::LiquidIn(const TMap<FString, float>& Pack) const
+{
+    int32 Best = INDEX_NONE;
+    float Most = 0;
+    for (int32 I = 0; I < Kinds.Num(); ++I)
+    {
+        const float* Has = Pack.Find(Kinds[I].Name);
+        if (Kinds[I].State != TEXT("liquid") || !Has || *Has < 0.5f) continue;
+        if (Kinds[I].Name == TEXT("Water")) return I;
+        if (*Has > Most) { Most = *Has; Best = I; }
+    }
+    return Best;
+}
+
+int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds)
+{
+    FDeposit& D = Deposits[Basin];
+    const int32 Liquid = LiquidIn(Pack);
+    if (!bPour || !D.bBasin || D.bLocked || Liquid == INDEX_NONE || D.Left >= D.Full) return INDEX_NONE;
+    float& Has = Pack[Kinds[Liquid].Name];
+    const float Moved = FMath::Min3(PourSpeed() * DeltaSeconds, Has, D.Full - D.Left);
+    Has -= Moved; D.Left += Moved;
+    return Liquid;
+}
+
+void APlanetWorld::GivePour(bool bSave)
+{
+    bPour = true;
+    if (bSave) FFileHelper::SaveStringToFile(TEXT("{\"pour\": true}\n"), *ProgressPath());
 }
 
 float APlanetWorld::Remaining(const FMineTarget& Target) const

@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -24,8 +24,16 @@ The Warden, checked on 2026-12-27 with a stand-in for the player and Carl's real
 - The wave washes the player back to the ledge, and the door leads outside.
 - The owner and Carl beat the Warden on 2026-12-27, about two and a half minutes after its first wind-up in the log, then found no way out: the ledge can't be climbed. v0.4.2 opens a green door at its foot on victory; `-FightExit` walked out through it.
 - The owner reported short kneels: 8 and 2 seconds, because it rose when the first pool refilled. Since v0.4.4 every kneel lasts 20 seconds.
-- Winning gives no reward yet: the Pour ability is agreed but not built.
+- On v0.6.1 the owner and Carl beat it again and left by the green door. "It was beautiful."
 - There is no sound anywhere in the game.
+
+Pour and the Cistern, checked on 2026-12-27 with a stand-in for the player and Carl's real model:
+
+- The stand-in filled the gate's basin, fell into the empty pit and was washed back, asked Carl to keep the bowl full, and crossed. That took 30 seconds; a person will take longer.
+- Carl understood the request, poured, and refilled at the spring by himself.
+- After the code shared by both dungeons moved to `Dungeon.cpp`, a full Warden fight was won and left in 118 seconds, and it granted Pour.
+- Not tested: crossing alone, and pouring Nectar or Mercuria.
+- My choices, for the owner to judge: no boss in this small one, the stones and the leak, and that Pour is saved while the pack is not. The owner's `progress.json` was written by hand, because they had already beaten the Warden.
 
 Carl, checked on 2026-12-27:
 
@@ -58,7 +66,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 ## Next
 
-1. The owner tries the Warden and says whether the fight is fun. The owner approved Pour as the first reward and asked for this fight first. The other rooms are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
+1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
 3. Save the pack between sessions, and give resources a use.
 
