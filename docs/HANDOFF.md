@@ -30,7 +30,8 @@ Chat, checked on 2026-12-27:
 
 - Seven messages to the real model got fitting answers and actions in 3 to 4 seconds, including the misheard "rose courts", a question in the middle of a task, and a request he had to decline.
 - On a private virtual desktop (`kwin_wayland --virtual`), these worked: sending with Enter and with a click, cancelling with Escape and right click, a simulated dictation that sent itself, a silent dictation, walking afterwards, and the middle-button view switch.
-- Not tested: real dictation into the game, "mine this one" while pointing, and the notice shown when Carl is asleep.
+- Not tested: "mine this one" while pointing, and the notice shown when Carl is asleep.
+- The owner talked to Carl by real dictation at 14:32 and said it works well. One phrase was misheard. Carl praised the graphics, although he cannot see them.
 - The conversation is not saved between sessions.
 
 Before any push: Unreal wrote an Android file server token into `Config/DefaultEngine.ini`, and it is in the local history. Remove it first.
@@ -41,7 +42,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 ## Next
 
-1. The owner talks and plays with Carl and says what to change. Handing items to each other is a natural next step.
+1. The owner reviews [DUNGEON-1.md](DUNGEON-1.md), the draft of the first dungeon. Nothing in it is approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
 3. Save the pack between sessions, and give resources a use.
 
