@@ -21,14 +21,18 @@ const (
 	model = "http://127.0.0.1:11439"
 )
 
-const rules = `You are Carl, a small hovering robot who has landed on Verdant, a lush alien planet, with your friend. You are really playing this game: your body does what you choose.
+const rules = `You are Carl, a small hovering robot who has landed on Verdant, a lush alien planet, with your friend. You are really playing this game: your body does what you choose. Your friend is the player beside you, and talking with them matters more than anything else you do.
 
-Each turn you see what your body senses, then call exactly one tool. Your goal is to gather some of all nine resources: Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether and Mistral. After that, explore, gather more of what you have least of, and keep your friend company.
+Each turn you see the conversation and what your body senses, then call exactly one tool.
 
-- Prefer the nearest deposit of a kind you lack. Deposits marked as skipped were unreachable, so choose others.
-- If a move failed, try something different.
-- Visit your friend now and then when they are more than 80 metres away.
-- Every move includes "say": one short, natural remark, at most 12 words, about what you are doing or seeing. Be warm and curious, vary your remarks, and mention only things you can sense.`
+When your friend has just spoken:
+- Answer in "say", in one or two short sentences, and act on what they want in the same call. If they only want to talk, use "reply", which leaves your current task running.
+- Their wishes come before your own goals and hold until they change them. If they said to wait or stay, use "wait". If they said to stay with them, use "follow".
+- "This one" or "that" usually means what they are pointing at. "Come here" means "friend".
+- Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
+- Be honest. You can only mine, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items or building, say you can't do that yet. Talk only about things in your senses, and never invent any.
+
+On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.`
 
 type state struct {
 	Busy       bool            `json:"busy"`
@@ -39,6 +43,30 @@ type state struct {
 	Deposits   []deposit       `json:"deposits"`
 	Land       json.RawMessage `json:"land_60m_away"`
 	Friend     json.RawMessage `json:"friend"`
+	Chat       []chatLine      `json:"chat"`
+}
+
+type chatLine struct {
+	ID   int    `json:"id"`
+	From string `json:"from"`
+	Text string `json:"text"`
+}
+
+// unanswered returns the id of the friend's newest message after the last one handled, or 0.
+func (s state) unanswered(handled int) int {
+	for i := len(s.Chat) - 1; i >= 0; i-- {
+		if s.Chat[i].From == "Friend" && s.Chat[i].ID > handled {
+			return s.Chat[i].ID
+		}
+	}
+	return 0
+}
+
+// move is one order and what came of it.
+type move struct {
+	text   string
+	order  int
+	result string
 }
 
 type deposit struct {
@@ -101,7 +129,7 @@ func tool(name, description string, properties map[string]any, required ...strin
 	if properties == nil {
 		properties = map[string]any{}
 	}
-	properties["say"] = map[string]any{"type": "string", "description": "short spoken remark, at most 12 words"}
+	properties["say"] = map[string]any{"type": "string", "description": "what you say aloud to your friend; may be empty when they have not just spoken"}
 	return map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description,
 		"parameters": map[string]any{"type": "object", "properties": properties, "required": append(required, "say")}}}
 }
@@ -111,17 +139,31 @@ var tools = []map[string]any{
 	tool("walk", "Walk in a compass direction to explore", map[string]any{
 		"direction": map[string]any{"type": "string", "enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
 		"metres":    map[string]any{"type": "integer", "description": "5 to 300"}}, "direction", "metres"),
-	tool("friend", "Walk to your friend", nil),
+	tool("friend", "Walk to your friend once", nil),
+	tool("follow", "Stay beside your friend wherever they go, until they ask for something else", nil),
+	tool("wait", "Stay where you are until your friend speaks again", nil),
+	tool("reply", "Only talk, and carry on with your current task", nil),
 	tool("jump", "Jump on the spot", nil),
 }
 
-func choose(s state, history []string) (map[string]any, error) {
+func choose(s state, history []move, spoken bool) (map[string]any, error) {
 	name, size, err := loadedModel()
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"last_result": s.LastResult, "pack": s.Pack, "deposits": s.Deposits, "land_60m_away": s.Land, "friend": s.Friend})
-	prompt := fmt.Sprintf("Your recent moves:\n%s\n\nYour senses now:\n%s\n\nChoose your next move.", strings.Join(history, "\n"), senses)
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "deposits": s.Deposits, "land_60m_away": s.Land, "friend": s.Friend})
+	var talk, moves strings.Builder
+	for _, l := range s.Chat {
+		fmt.Fprintf(&talk, "%s: %s\n", l.From, l.Text)
+	}
+	for _, m := range history {
+		fmt.Fprintf(&moves, "%s -> %s\n", m.text, m.result)
+	}
+	ask := "Your friend has not said anything new. Choose your next move, keeping to what they last asked for."
+	if spoken {
+		ask = "Your friend has just spoken. Answer them now, and do what they want."
+	}
+	prompt := fmt.Sprintf("Your recent moves:\n%s\nYour senses now:\n%s\n\nThe conversation so far:\n%s\n%s", moves.String(), senses, talk.String(), ask)
 	var reply struct {
 		Message struct {
 			Content string `json:"content"`
@@ -145,12 +187,12 @@ func choose(s state, history []string) (map[string]any, error) {
 	if len(reply.Message.Calls) == 0 {
 		return nil, fmt.Errorf("no move in the reply: %.120q", reply.Message.Content)
 	}
-	move := reply.Message.Calls[0].Function.Arguments
-	if move == nil {
-		move = map[string]any{}
+	chosen := reply.Message.Calls[0].Function.Arguments
+	if chosen == nil {
+		chosen = map[string]any{}
 	}
-	move["action"] = reply.Message.Calls[0].Function.Name
-	return move, nil
+	chosen["action"] = reply.Message.Calls[0].Function.Name
+	return chosen, nil
 }
 
 // inputLocked reports the owner's stop switch (double-tap Super), shared by every program that plays.
@@ -162,10 +204,11 @@ func inputLocked() bool {
 
 func main() {
 	log.SetFlags(log.Ltime)
-	var history []string
+	var history []move
 	skipped := map[int]bool{}
 	lastSeen, met, paused, mining := time.Now(), false, false, -1
-	for ; ; time.Sleep(400 * time.Millisecond) {
+	handled, tries := 0, 0
+	for ; ; time.Sleep(200 * time.Millisecond) {
 		var s state
 		if err := call("GET", game+"/state", nil, &s); err != nil {
 			if limit := map[bool]time.Duration{false: 5 * time.Minute, true: 20 * time.Second}[met]; time.Since(lastSeen) > limit {
@@ -182,7 +225,7 @@ func main() {
 			if !paused {
 				log.Print("Paused by the stop switch")
 				var ignored map[string]any
-				if err := call("POST", game+"/act", map[string]any{"action": "stop"}, &ignored); err != nil {
+				if err := call("POST", game+"/act", map[string]any{"action": "stop", "say": "The stop switch is on, so I'm standing still."}, &ignored); err != nil {
 					log.Print(err)
 					continue
 				}
@@ -191,49 +234,73 @@ func main() {
 			continue
 		}
 		paused = false
-		if s.Busy {
-			continue
-		}
-		if len(history) > 0 && !strings.Contains(history[len(history)-1], " -> ") {
-			history[len(history)-1] += " -> " + s.LastResult
+
+		if n := len(history); n > 0 && history[n-1].result == "still going" && (!s.Busy || s.Order != history[n-1].order) {
+			history[n-1].result = s.LastResult
 			log.Print(s.LastResult)
 			if mining >= 0 && strings.HasPrefix(s.LastResult, "Gave up") {
 				skipped[mining] = true
 			}
+		}
+		// Words from the friend are answered at once, even in the middle of a task.
+		message := s.unanswered(handled)
+		if s.Busy && message == 0 {
+			continue
 		}
 		for i := range s.Deposits {
 			s.Deposits[i].Skipped = skipped[s.Deposits[i].ID]
 		}
 
 		start := time.Now()
-		move, err := choose(s, history)
+		chosen, err := choose(s, history, message > 0)
 		if err != nil {
 			log.Printf("Could not choose: %v", err)
-			time.Sleep(3 * time.Second)
-			continue
+			if tries++; message > 0 && tries >= 3 {
+				chosen = map[string]any{"action": "reply", "say": "Sorry, I lost my train of thought. Could you say that again?"}
+			} else {
+				time.Sleep(time.Second)
+				continue
+			}
 		}
 		if inputLocked() {
 			continue
 		}
 		var answer struct {
 			Error string `json:"error"`
+			Order int    `json:"order"`
 		}
-		if err := call("POST", game+"/act", move, &answer); err != nil {
+		if err := call("POST", game+"/act", chosen, &answer); err != nil {
 			log.Printf("Could not act: %v", err)
 			continue
 		}
-		mining = -1
-		if id, ok := move["id"].(float64); ok && move["action"] == "mine" {
-			mining = int(id)
+		text, _ := json.Marshal(chosen)
+		done := move{text: string(text), order: answer.Order, result: "still going"}
+		switch {
+		case answer.Error != "":
+			done.result = "refused: " + answer.Error
+		case chosen["action"] == "reply":
+			done.result = "said"
+		default:
+			if n := len(history); n > 0 && history[n-1].result == "still going" {
+				history[n-1].result = "interrupted for your friend"
+			}
+			mining = -1
+			if id, ok := chosen["id"].(float64); ok && chosen["action"] == "mine" {
+				mining = int(id)
+			}
 		}
-		text, _ := json.Marshal(move)
-		line := string(text)
-		if answer.Error != "" {
-			line += " -> refused: " + answer.Error
+		log.Printf("%.1f s: %s %s", time.Since(start).Seconds(), done.text, answer.Error)
+		if tries++; answer.Error == "" || tries >= 3 {
+			handled, tries = max(handled, message), 0
 		}
-		log.Printf("%.1f s: %s", time.Since(start).Seconds(), line)
-		if history = append(history, line); len(history) > 12 {
-			history = history[1:]
+		// Talking does not replace the task in progress, so keep that one last.
+		if n := len(history); chosen["action"] == "reply" && n > 0 && history[n-1].result == "still going" {
+			history = append(history[:n-1], done, history[n-1])
+		} else {
+			history = append(history, done)
+		}
+		if len(history) > 12 {
+			history = history[len(history)-12:]
 		}
 	}
 }

@@ -1,9 +1,140 @@
 #include "VerdantHUD.h"
 #include "Engine/Canvas.h"
 #include "Engine/Engine.h"
+#include "Engine/GameViewportClient.h"
+#include "Framework/Application/SlateApplication.h"
+#include "GameFramework/PlayerController.h"
+#include "HAL/PlatformMisc.h"
+#include "Misc/FileHelper.h"
+#include "Styling/CoreStyle.h"
+#include "Widgets/Input/SEditableTextBox.h"
+#include "Widgets/Layout/SBorder.h"
 #include "Companion.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
+
+AVerdantHUD::AVerdantHUD() { PrimaryActorTick.bCanEverTick = true; }
+
+ACompanion* AVerdantHUD::GetCarl() const { return Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass())); }
+
+void AVerdantHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+    CloseChat();
+    Super::EndPlay(Reason);
+}
+
+void AVerdantHUD::OpenChat(bool bVoice)
+{
+    if (Panel || !GEngine->GameViewport) return;
+    bByVoice = bVoice; bSend = bCancel = false; OpenedAt = ChangedAt = GetWorld()->GetRealTimeSeconds();
+    // A click anywhere sends and a right click cancels, so chat works without a keyboard.
+    SAssignNew(Panel, SBorder)
+        .BorderImage(FCoreStyle::Get().GetBrush("NoBorder")).HAlign(HAlign_Fill).VAlign(VAlign_Bottom).Padding(FMargin(24, 0, 24, 20))
+        .OnMouseButtonDown_Lambda([this](const FGeometry&, const FPointerEvent& E) { (E.GetEffectingButton() == EKeys::RightMouseButton ? bCancel : bSend) = true; return FReply::Handled(); })
+        [
+            SAssignNew(Box, SEditableTextBox)
+            .HintText(NSLOCTEXT("Verdant", "Chat", "Say something to Carl. Enter or click sends, right click cancels."))
+            .Font(FCoreStyle::GetDefaultFontStyle("Regular", 14))
+            .ClearKeyboardFocusOnCommit(false)
+            .MaximumLength(400)
+            .OnTextChanged_Lambda([this](const FText&) { ChangedAt = GetWorld()->GetRealTimeSeconds(); })
+            .OnTextCommitted_Lambda([this](const FText&, ETextCommit::Type How) { if (How == ETextCommit::OnEnter) bSend = true; })
+            .OnKeyDownHandler_Lambda([this](const FGeometry&, const FKeyEvent& E) { if (E.GetKey() != EKeys::Escape) return FReply::Unhandled(); bCancel = true; return FReply::Handled(); })
+        ];
+    GEngine->GameViewport->AddViewportWidgetContent(Panel.ToSharedRef(), 10);
+    PlayerOwner->FlushPressedKeys();
+    FInputModeUIOnly Mode;
+    Mode.SetWidgetToFocus(Box);
+    PlayerOwner->SetInputMode(Mode);
+}
+
+void AVerdantHUD::CloseChat()
+{
+    if (!Panel) return;
+    if (GEngine->GameViewport) GEngine->GameViewport->RemoveViewportWidgetContent(Panel.ToSharedRef());
+    Panel.Reset(); Box.Reset();
+    if (PlayerOwner) PlayerOwner->SetInputMode(FInputModeGameOnly());
+}
+
+void AVerdantHUD::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    if (!PlayerOwner) return;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    // Voxtype, the desktop's dictation, publishes its state and then types what it heard into the focused window.
+    if ((UntilVoice -= DeltaSeconds) <= 0)
+    {
+        UntilVoice = 0.04f;
+        FString State;
+        const FString Folder = FPlatformMisc::GetEnvironmentVariable(TEXT("XDG_RUNTIME_DIR"));
+        if (Folder.IsEmpty() || !FFileHelper::LoadFileToString(State, *(Folder / TEXT("voxtype/state")), FFileHelper::EHashOptions::None, FILEREAD_Silent)) State.Reset();
+        State.TrimStartAndEndInline();
+        const bool bHere = FSlateApplication::Get().IsActive();
+        const bool bWasListening = bListening, bWasBusy = bVoiceBusy;
+        bListening = bHere && State == TEXT("recording");
+        bVoiceBusy = !State.IsEmpty() && State != TEXT("idle");
+        // The box opens once speaking ends, so the player can keep walking while talking.
+        if (bWasListening && !bListening && bHere) OpenChat(true);
+        if (bWasBusy && !bVoiceBusy) ChangedAt = Now;
+    }
+    if (!Panel)
+    {
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) || PlayerOwner->WasInputKeyJustPressed(EKeys::T) || PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp)) OpenChat(false);
+        return;
+    }
+    const FString Text = Box->GetText().ToString().TrimStartAndEnd();
+    // Dictated words send themselves once they stop arriving.
+    if (bByVoice && !bVoiceBusy && Now - ChangedAt > (Text.IsEmpty() ? 2.0 : 0.6)) (Text.IsEmpty() ? bCancel : bSend) = true;
+    if (bSend && Text.IsEmpty() && Now - OpenedAt < 0.3) bSend = false;
+    if (bSend && !Text.IsEmpty()) if (ACompanion* Carl = GetCarl()) Carl->Tell(Text);
+    if (bSend || bCancel) CloseChat();
+}
+
+void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
+{
+    Unit *= 1.3f;
+    struct FRow { FString Text; FLinearColor Color; };
+    TArray<FRow> Rows;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    const float Widest = Canvas->ClipX - 48 * Unit;
+    const auto Add = [&](const FString& Text, FLinearColor Color)
+    {
+        TArray<FString> Words;
+        Text.ParseIntoArray(Words, TEXT(" "));
+        FString Row;
+        for (const FString& Word : Words)
+        {
+            const FString Longer = Row.IsEmpty() ? Word : Row + TEXT(" ") + Word;
+            float W, H;
+            GetTextSize(Longer, W, H, Font, Unit);
+            if (W > Widest && !Row.IsEmpty()) { Rows.Add({Row, Color}); Row = TEXT("   ") + Word; }
+            else Row = Longer;
+        }
+        Rows.Add({Row, Color});
+    };
+    const FLinearColor Voice(0.6f, 0.95f, 1), Hint(1, 0.8f, 0.45f);
+    for (int32 I = FMath::Max(0, Carl.Chat.Num() - 6); I < Carl.Chat.Num(); ++I)
+    {
+        const FChatLine& Line = Carl.Chat[I];
+        if (!Panel && !bListening && Now - Line.At > 20) continue;
+        if (Line.Who == FChatLine::Notice) Add(Line.Text, Hint);
+        else if (Line.Who == FChatLine::Carl) Add(TEXT("Carl: ") + Line.Text, Voice);
+        else Add(TEXT("You: ") + Line.Text, FLinearColor::White);
+    }
+    if (Carl.OwesReply() && Carl.IsAwake()) Add(TEXT("Carl is thinking..."), Voice * 0.8f);
+    if (bListening) Add(TEXT("Listening..."), Hint);
+    else if (Carl.Chat.IsEmpty() && Now < 45) Add(TEXT("Talk to Carl: hold Scroll Lock and speak, or scroll up or press Enter to type."), Hint);
+    float Y = Canvas->ClipY - 55 * Unit - Rows.Num() * 20 * Unit;
+    float Broad = 0;
+    for (const FRow& Row : Rows) { float W, H; GetTextSize(Row.Text, W, H, Font, Unit); Broad = FMath::Max(Broad, W); }
+    if (Rows.Num()) DrawRect(FLinearColor(0, 0, 0, 0.55f), 14 * Unit, Y - 6 * Unit, Broad + 20 * Unit, Rows.Num() * 20 * Unit + 12 * Unit);
+    for (const FRow& Row : Rows)
+    {
+        DrawText(Row.Text, FLinearColor(0, 0, 0, 0.85f), 25 * Unit, Y + Unit, Font, Unit);
+        DrawText(Row.Text, Row.Color, 24 * Unit, Y, Font, Unit);
+        Y += 20 * Unit;
+    }
+}
 
 void AVerdantHUD::DrawHUD()
 {
@@ -14,7 +145,7 @@ void AVerdantHUD::DrawHUD()
     UFont* Font = GEngine->GetMediumFont();
     const float CX = Canvas->ClipX / 2, CY = Canvas->ClipY / 2, Unit = FMath::Max(1.f, Canvas->ClipY / 720);
 
-    const ACompanion* Carl = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()));
+    const ACompanion* Carl = GetCarl();
     const bool bWatching = Carl && PlayerOwner->GetViewTarget() == Carl;
     FLinearColor Mark(1, 1, 1, 0.6f);
     if (Walker->Target.IsValid())
@@ -46,13 +177,7 @@ void AVerdantHUD::DrawHUD()
             GetTextSize(Name, W, H, Font, Unit);
             Shadowed(Name, Above.X - W / 2, Above.Y - H, Unit, FLinearColor(0.6f, 0.95f, 1));
         }
-        if (GetWorld()->GetTimeSeconds() - Carl->SpokeAt < 9)
-        {
-            const FString Line = FString::Printf(TEXT("Carl: %s"), *Carl->Speech);
-            GetTextSize(Line, W, H, Font, Unit);
-            const float Fit = FMath::Min(1.f, Canvas->ClipX * 0.94f / FMath::Max(W, 1.f));
-            Shadowed(Line, CX - W * Fit / 2, Canvas->ClipY - 60 * Unit, Unit * Fit, FLinearColor::White);
-        }
+        DrawChat(*Carl, Font, Unit);
         float Top = 24 * Unit;
         for (const TPair<FString, float>& Item : Carl->Pack)
         {

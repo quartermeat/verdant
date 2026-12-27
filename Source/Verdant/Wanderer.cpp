@@ -10,6 +10,7 @@
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Companion.h"
 #include "PlantShapes.h"
+#include "VerdantHUD.h"
 
 AWanderer::AWanderer()
 {
@@ -49,6 +50,8 @@ void AWanderer::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC) return;
+
+    if (const AVerdantHUD* HUD = PC->GetHUD<AVerdantHUD>(); HUD && HUD->IsTyping()) { bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
 
     // Middle mouse, C or the gamepad's Y button switches between playing and watching Carl.
     const bool bSwitch = PC->WasInputKeyJustPressed(EKeys::MiddleMouseButton) || PC->WasInputKeyJustPressed(EKeys::C) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Top);

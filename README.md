@@ -13,6 +13,7 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Mine | F | hold left button on a resource | right trigger |
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
+| Talk to Carl | hold Scroll Lock and speak, or Enter or T to type | scroll up, then click to send | |
 
 ## Mining
 
@@ -24,11 +25,14 @@ Add a resource by adding a line to `resources` in the world file.
 
 ![Carl mining gas](docs/carl.png)
 
-Carl is a small robot who plays beside you. He has the same speed, reach and mining tool as you, and his own pack, shown on the right. His local language model makes every choice; nothing is scripted except how his body walks and mines.
+Carl is a small robot who plays beside you, and talking is how you play with him. Tell him what you want in plain words: "get me some Rose Quartz", "mine this one" while aiming at it, "stay with me", "wait there". He answers and acts in about 3 seconds, even in the middle of a task, and what you ask comes before his own plans.
+
+Spoken words send themselves. The game watches Voxtype's state, opens the chat when you stop speaking and sends what it types. Escape or a right click cancels. He has the same speed, reach and mining tool as you, and his own pack, shown on the right. His local language model makes every choice; nothing is scripted except how his body walks and mines.
 
 - `make run` brings him along. His model must already be loaded on port 11439. His program never loads it, because it could take the game's graphics memory.
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
-- His moves are `mine`, `walk`, `friend` (come to you) and `jump`.
+- `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
+- His moves are `mine`, `walk`, `friend` (come to you), `follow`, `wait`, `jump` and `reply`.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

@@ -18,6 +18,7 @@
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 #include "UnrealClient.h"
+#include "Wanderer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogCarl, Log, All);
 
@@ -40,6 +41,13 @@ namespace
     {
         const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
         for (const TPair<FString, float>& P : Pack) O->SetNumberField(P.Key, FMath::FloorToInt(P.Value));
+        return O;
+    }
+    TSharedPtr<FJsonObject> Parse(const FHttpServerRequest& R)
+    {
+        const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(R.Body.GetData()), R.Body.Num());
+        TSharedPtr<FJsonObject> O;
+        FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Text.Length(), Text.Get())), O);
         return O;
     }
     // Web pages send an Origin header; Carl's program does not.
@@ -88,6 +96,7 @@ void ACompanion::BeginPlay()
     if (!Router) return;
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/state")), EHttpServerRequestVerbs::VERB_GET, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnState)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/act")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnAct)));
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/chat")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnChat)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/photo")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnPhoto)));
     Listen();
 }
@@ -111,6 +120,21 @@ void ACompanion::EndPlay(const EEndPlayReason::Type Reason)
 
 bool ACompanion::IsAwake() const { return GetWorld()->GetRealTimeSeconds() - HeardAt < 15; }
 
+void ACompanion::AddLine(FChatLine::EWho Who, const FString& Text)
+{
+    const FString Clean = Text.Replace(TEXT("\n"), TEXT(" ")).TrimStartAndEnd().Left(400);
+    if (Clean.IsEmpty()) return;
+    Chat.Add({Who, Clean, ++LineCount, GetWorld()->GetRealTimeSeconds()});
+    if (Chat.Num() > 40) Chat.RemoveAt(0);
+    UE_LOG(LogCarl, Display, TEXT("%s: %s"), Who == FChatLine::Friend ? TEXT("Friend") : Who == FChatLine::Carl ? TEXT("Carl") : TEXT("Notice"), *Clean);
+}
+
+void ACompanion::Tell(const FString& Text)
+{
+    AddLine(FChatLine::Friend, Text);
+    if (!IsAwake()) AddLine(FChatLine::Notice, TEXT("Carl is asleep and can't hear you. His model or his program isn't running."));
+}
+
 void ACompanion::Finish(const FString& Result)
 {
     UE_LOG(LogCarl, Display, TEXT("%s"), *Result);
@@ -133,7 +157,7 @@ void ACompanion::Tick(float DeltaSeconds)
     if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
 
     if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
-    if (Order != EOrder::None && (TimeLeft -= DeltaSeconds) <= 0)
+    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && (TimeLeft -= DeltaSeconds) <= 0)
         Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
 
     if (Order == EOrder::Walk)
@@ -141,6 +165,11 @@ void ACompanion::Tick(float DeltaSeconds)
         if (WalkToward(Goal, 200, DeltaSeconds)) Finish(TEXT("Arrived."));
     }
     else if (Order == EOrder::Follow)
+    {
+        // Stays close until he gets another order.
+        if (const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0)) WalkToward(Friend->GetActorLocation(), 450, DeltaSeconds);
+    }
+    else if (Order == EOrder::Come)
     {
         const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
         if (!Friend || WalkToward(Friend->GetActorLocation(), 350, DeltaSeconds)) Finish(TEXT("Reached your friend."));
@@ -269,9 +298,44 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
         const TSharedRef<FJsonObject> F = MakeShared<FJsonObject>();
         F->SetNumberField(TEXT("metres"), FMath::RoundToInt(FVector::Dist2D(Here, Friend->GetActorLocation()) / 100));
         F->SetStringField(TEXT("direction"), Direction(Friend->GetActorLocation() - Here));
+        if (const AWanderer* Walker = Cast<AWanderer>(Friend))
+        {
+            F->SetObjectField(TEXT("pack"), PackJson(Walker->Pack));
+            if (All.IsValidIndex(Walker->Target.Deposit))
+            {
+                const TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
+                L->SetNumberField(TEXT("id"), Walker->Target.Deposit);
+                L->SetStringField(TEXT("name"), Planet->Kind(Walker->Target.Kind).Name);
+                F->SetObjectField(TEXT("pointing_at"), L);
+            }
+        }
         O->SetObjectField(TEXT("friend"), F);
     }
+    TArray<TSharedPtr<FJsonValue>> Lines;
+    for (const FChatLine& Line : Chat)
+    {
+        if (Line.Who == FChatLine::Notice) continue;
+        const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
+        E->SetNumberField(TEXT("id"), Line.Id);
+        E->SetStringField(TEXT("from"), Line.Who == FChatLine::Carl ? TEXT("Carl") : TEXT("Friend"));
+        E->SetStringField(TEXT("text"), Line.Text);
+        Lines.Add(MakeShared<FJsonValueObject>(E));
+    }
+    O->SetArrayField(TEXT("chat"), Lines);
     Reply(Done, O);
+    return true;
+}
+
+bool ACompanion::OnChat(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request)) return false;
+    const TSharedPtr<FJsonObject> In = Parse(Request);
+    FString Text;
+    if (In) In->TryGetStringField(TEXT("text"), Text);
+    Tell(Text);
+    const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetBoolField(TEXT("ok"), !Text.IsEmpty());
+    Reply(Done, Out);
     return true;
 }
 
@@ -279,14 +343,22 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
 {
     if (FromWebPage(Request) || !Planet) return false;
     HeardAt = GetWorld()->GetRealTimeSeconds();
-    const FUTF8ToTCHAR Text(reinterpret_cast<const ANSICHAR*>(Request.Body.GetData()), Request.Body.Num());
-    TSharedPtr<FJsonObject> In;
+    const TSharedPtr<FJsonObject> In = Parse(Request);
     const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
     const auto Refuse = [&](const TCHAR* Why) { Out->SetStringField(TEXT("error"), Why); Reply(Done, Out); return true; };
-    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(FString(Text.Length(), Text.Get())), In) || !In) return Refuse(TEXT("not JSON"));
+    if (!In) return Refuse(TEXT("not JSON"));
 
     FString Action, Say, Toward;
     In->TryGetStringField(TEXT("action"), Action);
+    In->TryGetStringField(TEXT("say"), Say);
+    if (Action == TEXT("reply"))
+    {
+        // Talking leaves the current order running.
+        AddLine(FChatLine::Carl, Say);
+        Out->SetBoolField(TEXT("ok"), true);
+        Reply(Done, Out);
+        return true;
+    }
     double Id = -1, Far = 0;
     const FVector Here = GetActorLocation();
     if (Action == TEXT("mine"))
@@ -311,16 +383,17 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     {
         const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
         if (!Friend) return Refuse(TEXT("your friend is not here"));
-        Order = EOrder::Follow; Goal = Friend->GetActorLocation(); Doing = TEXT("walking to you");
+        Order = EOrder::Come; Goal = Friend->GetActorLocation(); Doing = TEXT("walking to you");
     }
+    else if (Action == TEXT("follow")) { Order = EOrder::Follow; Doing = TEXT("following you"); }
+    else if (Action == TEXT("wait")) { Order = EOrder::Wait; Doing = TEXT("waiting for you"); }
     else if (Action == TEXT("jump")) { Jump(); Finish(TEXT("Jumped.")); }
     else if (Action == TEXT("stop")) Finish(TEXT("Stopped."));
     else return Refuse(TEXT("unknown action"));
 
     ++OrderCount; Gathered = 0; Stuck = 0; Dodge = 0; Checkpoint = FVector(1e9f); UntilCheck = 1;
     TimeLeft = 25 + FVector::Dist2D(Here, Goal) / 480 * 3;
-    if (In->TryGetStringField(TEXT("say"), Say) && !Say.IsEmpty()) { Speech = Say.Left(140); SpokeAt = GetWorld()->GetTimeSeconds(); }
-    UE_LOG(LogCarl, Display, TEXT("%s: %s"), *Doing, *Say);
+    AddLine(FChatLine::Carl, Say);
     Out->SetBoolField(TEXT("ok"), true);
     Out->SetNumberField(TEXT("order"), OrderCount);
     Reply(Done, Out);

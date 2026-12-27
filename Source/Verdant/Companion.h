@@ -7,6 +7,12 @@
 class APlanetWorld;
 struct FHttpServerRequest;
 
+struct FChatLine
+{
+    enum EWho { Friend, Carl, Notice };
+    EWho Who; FString Text; int32 Id; double At;
+};
+
 /**
  * Carl's body: the same legs, reach and mining tool as the player. His mind is a separate program (Carl/main.go)
  * that reads GET /state and posts one order at a time to POST /act on 127.0.0.1:8777. The body carries each order out.
@@ -22,15 +28,22 @@ public:
     virtual void Tick(float DeltaSeconds) override;
 
     TMap<FString, float> Pack;
-    FString Doing = TEXT("waiting"), Speech;
-    double SpokeAt = -100;
+    FString Doing = TEXT("waiting");
+    /** The conversation, oldest first. */
+    TArray<FChatLine> Chat;
+    /** The player says something to Carl. */
+    void Tell(const FString& Text);
+    /** True while the player's last words have no answer. */
+    bool OwesReply() const { return Chat.Num() && Chat.Last().Who == FChatLine::Friend; }
     /** False when no mind has asked for the state lately. */
     bool IsAwake() const;
 
 private:
-    enum class EOrder : uint8 { None, Walk, Mine, Follow };
+    enum class EOrder : uint8 { None, Walk, Mine, Come, Follow, Wait };
+    void AddLine(FChatLine::EWho Who, const FString& Text);
     bool OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
+    bool OnChat(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnPhoto(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     void Listen();
     void Finish(const FString& Result);
@@ -46,7 +59,7 @@ private:
     UPROPERTY() TObjectPtr<class UCameraComponent> Camera;
 
     EOrder Order = EOrder::None;
-    int32 Deposit = INDEX_NONE, OrderCount = 0, Stuck = 0;
+    int32 Deposit = INDEX_NONE, OrderCount = 0, Stuck = 0, LineCount = 0;
     FVector Goal = FVector::ZeroVector, Checkpoint = FVector::ZeroVector;
     float Gathered = 0, TimeLeft = 0, UntilCheck = 0, Dodge = 0, DodgeAngle = 0, UntilListen = 3;
     FString LastResult = TEXT("You just landed.");
