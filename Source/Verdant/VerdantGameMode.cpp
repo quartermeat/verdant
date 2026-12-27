@@ -1,4 +1,5 @@
 #include "VerdantGameMode.h"
+#include "Engine/Engine.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
@@ -9,12 +10,14 @@
 #include "Wanderer.h"
 #include "WardenHall.h"
 
-AVerdantGameMode::AVerdantGameMode() { DefaultPawnClass = AWanderer::StaticClass(); HUDClass = AVerdantHUD::StaticClass(); }
+AVerdantGameMode::AVerdantGameMode() { DefaultPawnClass = AWanderer::StaticClass(); HUDClass = AVerdantHUD::StaticClass(); PlayerControllerClass = AVerdantController::StaticClass(); }
 
 void AVerdantGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
     Planet = GetWorld()->SpawnActor<APlanetWorld>();
+    // Uncapped, the picture keeps the graphics card full and Carl's mind has to fight it for time.
+    GEngine->SetMaxFPS(100);
 }
 
 void AVerdantGameMode::RestartPlayer(AController* NewPlayer)

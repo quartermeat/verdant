@@ -23,7 +23,7 @@ const (
 
 const rules = `You are Carl, a small hovering robot who has landed on Verdant, a lush alien planet, with your friend. You are really playing this game: your body does what you choose. Your friend is the player beside you, and talking with them matters more than anything else you do.
 
-Each turn you see the conversation and what your body senses, then call exactly one tool.
+Each turn you see the conversation and what your body senses, then choose exactly one move. Decide fast: think in ten words at most.
 
 When your friend has just spoken:
 - Answer in "say", in one or two short sentences, and act on what they want in the same call. If they only want to talk, use "reply", which leaves your current task running.
@@ -38,9 +38,20 @@ When your senses include "hall", you are in a dungeon with a boss, the Warden:
 - The ledge is safe. While your friend is up there, stay with "wait" and plan together: talk about what you both see. If they told you to stay, wait or leave it to them, use "wait" and keep waiting whatever happens, even if the fight starts or goes badly, until they say otherwise. Otherwise start when they drop down.
 - Each of you drains one pool in 20 seconds, two people on one pool take 10, and a dry pool refills after 38 seconds. Half-drained pools fill back up when left alone.
 - Once the fight starts, keep to the plan you agreed, and carry on from step to step without being told. With no plan, take a pool your friend is not at.
-- Once all three are dry it kneels for 20 seconds, then every pool refills. Every second counts: mine its armour, then its heart.
+- Once all three are dry it kneels for 20 seconds, then every pool refills. Every second counts: mine any piece of its armour, and you go on through the rest and the heart by yourself.
 - Your body jumps the wave by itself.
-- Use "go" to stand ready beside something without mining it.`
+- Use "go" to stand ready beside something without mining it.
+
+Reply with one JSON object. "do" is one of:
+- mine: walk to the deposit "id" and collect everything in it
+- go: walk to the deposit "id" and stand ready without mining
+- walk: explore, with "direction" and "metres" from 5 to 300
+- friend: walk to your friend once
+- follow: stay beside your friend wherever they go, until they ask for something else
+- wait: stay where you are until your friend speaks again
+- reply: only talk, and carry on with your current task
+- jump: jump on the spot
+"say" is what you say aloud to your friend. It may be empty when they have not just spoken.`
 
 type state struct {
 	Busy       bool            `json:"busy"`
@@ -146,26 +157,21 @@ func loadedModel() (string, int, error) {
 	return ps.Models[0].Name, ps.Models[0].Context, nil
 }
 
-func tool(name, description string, properties map[string]any, required ...string) map[string]any {
-	if properties == nil {
-		properties = map[string]any{}
-	}
-	properties["say"] = map[string]any{"type": "string", "description": "what you say aloud to your friend; may be empty when they have not just spoken"}
-	return map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description,
-		"parameters": map[string]any{"type": "object", "properties": properties, "required": append(required, "say")}}}
-}
+// answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
+var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
+	"do":        map[string]any{"enum": []string{"mine", "go", "walk", "friend", "follow", "wait", "reply", "jump"}},
+	"id":        map[string]any{"type": "integer"},
+	"direction": map[string]any{"enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
+	"metres":    map[string]any{"type": "integer"},
+	"say":       map[string]any{"type": "string"},
+}}
 
-var tools = []map[string]any{
-	tool("mine", "Walk to a deposit and collect everything in it", map[string]any{"id": map[string]any{"type": "integer", "description": "deposit id"}}, "id"),
-	tool("go", "Walk to a deposit and stand ready beside it without mining", map[string]any{"id": map[string]any{"type": "integer", "description": "deposit id"}}, "id"),
-	tool("walk", "Walk in a compass direction to explore", map[string]any{
-		"direction": map[string]any{"type": "string", "enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
-		"metres":    map[string]any{"type": "integer", "description": "5 to 300"}}, "direction", "metres"),
-	tool("friend", "Walk to your friend once", nil),
-	tool("follow", "Stay beside your friend wherever they go, until they ask for something else", nil),
-	tool("wait", "Stay where you are until your friend speaks again", nil),
-	tool("reply", "Only talk, and carry on with your current task", nil),
-	tool("jump", "Jump on the spot", nil),
+// hold freezes the game while Carl thinks, because his model and the picture share one graphics card.
+func hold(on bool) {
+	var ignored map[string]any
+	if err := call("POST", game+"/think", map[string]any{"on": on}, &ignored); err != nil {
+		log.Printf("Could not hold the game: %v", err)
+	}
 }
 
 func choose(s state, history []move, spoken bool, event string) (map[string]any, error) {
@@ -173,8 +179,15 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "deposits": s.Deposits, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
-	var talk, moves strings.Builder
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	var talk, moves, places strings.Builder
+	for _, d := range s.Deposits {
+		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
+		if d.Skipped {
+			places.WriteString(", skipped")
+		}
+		places.WriteString("\n")
+	}
 	for _, l := range s.Chat {
 		fmt.Fprintf(&talk, "%s: %s\n", l.From, l.Text)
 	}
@@ -188,35 +201,27 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if spoken {
 		ask = "Your friend has just spoken. Answer them now, and do what they want."
 	}
-	prompt := fmt.Sprintf("Your recent moves:\n%s\nYour senses now:\n%s\n\nThe conversation so far:\n%s\n%s", moves.String(), senses, talk.String(), ask)
+	prompt := fmt.Sprintf("Your recent moves:\n%s\nYour senses now:\n%s\nDeposits, each starting with its id:\n%s\nThe conversation so far:\n%s\n%s", moves.String(), senses, places.String(), talk.String(), ask)
 	var reply struct {
 		Message struct {
 			Content string `json:"content"`
-			Calls   []struct {
-				Function struct {
-					Name      string         `json:"name"`
-					Arguments map[string]any `json:"arguments"`
-				} `json:"function"`
-			} `json:"tool_calls"`
 		} `json:"message"`
 	}
 	// The same context size and keep-alive as the loaded model, so asking never reloads it.
 	err = call("POST", model+"/api/chat", map[string]any{
-		"model": name, "stream": false, "think": false, "keep_alive": -1, "tools": tools,
-		"options":  map[string]any{"num_ctx": size, "num_predict": 600},
+		"model": name, "stream": false, "think": false, "keep_alive": -1, "format": answer,
+		"options":  map[string]any{"num_ctx": size, "num_predict": 400},
 		"messages": []map[string]string{{"role": "system", "content": rules}, {"role": "user", "content": prompt}},
 	}, &reply)
 	if err != nil {
 		return nil, err
 	}
-	if len(reply.Message.Calls) == 0 {
+	var chosen map[string]any
+	if err := json.Unmarshal([]byte(reply.Message.Content), &chosen); err != nil {
 		return nil, fmt.Errorf("no move in the reply: %.120q", reply.Message.Content)
 	}
-	chosen := reply.Message.Calls[0].Function.Arguments
-	if chosen == nil {
-		chosen = map[string]any{}
-	}
-	chosen["action"] = reply.Message.Calls[0].Function.Name
+	chosen["action"] = chosen["do"]
+	delete(chosen, "do")
 	return chosen, nil
 }
 
@@ -281,7 +286,15 @@ func main() {
 		}
 
 		start := time.Now()
+		// Routine choices out in the world are not worth stopping the game for.
+		holds := message > 0 || len(s.Hall) > 0
+		if holds {
+			hold(true)
+		}
 		chosen, err := choose(s, history, message > 0, event)
+		if holds {
+			hold(false)
+		}
 		if err != nil {
 			log.Printf("Could not choose: %v", err)
 			if tries++; message > 0 && tries >= 3 {
@@ -294,19 +307,19 @@ func main() {
 		if inputLocked() {
 			continue
 		}
-		var answer struct {
+		var result struct {
 			Error string `json:"error"`
 			Order int    `json:"order"`
 		}
-		if err := call("POST", game+"/act", chosen, &answer); err != nil {
+		if err := call("POST", game+"/act", chosen, &result); err != nil {
 			log.Printf("Could not act: %v", err)
 			continue
 		}
 		text, _ := json.Marshal(chosen)
-		done := move{text: string(text), order: answer.Order, result: "still going"}
+		done := move{text: string(text), order: result.Order, result: "still going"}
 		switch {
-		case answer.Error != "":
-			done.result = "refused: " + answer.Error
+		case result.Error != "":
+			done.result = "refused: " + result.Error
 		case chosen["action"] == "reply":
 			done.result = "said"
 		default:
@@ -318,8 +331,8 @@ func main() {
 				mining = int(id)
 			}
 		}
-		log.Printf("%.1f s: %s %s", time.Since(start).Seconds(), done.text, answer.Error)
-		if tries++; answer.Error == "" || tries >= 3 {
+		log.Printf("%.1f s: %s %s", time.Since(start).Seconds(), done.text, result.Error)
+		if tries++; result.Error == "" || tries >= 3 {
 			handled, tries, noticed = max(handled, message), 0, max(noticed, eventID)
 		}
 		// Talking does not replace the task in progress, so keep that one last.
@@ -328,8 +341,8 @@ func main() {
 		} else {
 			history = append(history, done)
 		}
-		if len(history) > 12 {
-			history = history[len(history)-12:]
+		if len(history) > 6 {
+			history = history[len(history)-6:]
 		}
 	}
 }

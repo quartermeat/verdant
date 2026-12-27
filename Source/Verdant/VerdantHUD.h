@@ -21,6 +21,7 @@ private:
     void CloseChat();
     void FreeMouse();
     void GrabMouse();
+    void DrawThinking(const class ACompanion& Carl, UFont* Font, float Unit);
     void DrawChat(const class ACompanion& Carl, UFont* Font, float Unit);
 
     TSharedPtr<class SWidget> Panel;

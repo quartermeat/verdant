@@ -37,7 +37,7 @@ private:
     FSimpleDelegate OnGrab;
 };
 
-AVerdantHUD::AVerdantHUD() { PrimaryActorTick.bCanEverTick = true; }
+AVerdantHUD::AVerdantHUD() { PrimaryActorTick.bCanEverTick = PrimaryActorTick.bTickEvenWhenPaused = true; }
 
 ACompanion* AVerdantHUD::GetCarl() const { return Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass())); }
 
@@ -108,6 +108,8 @@ void AVerdantHUD::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (!PlayerOwner) return;
     const double Now = GetWorld()->GetRealTimeSeconds();
+    // A mind that got lost in thought must not hold the game.
+    if (ACompanion* Carl = GetCarl(); Carl && Carl->ThinkingFor() > 5) Carl->SetThinking(false);
     // Voxtype, the desktop's dictation, publishes its state and then types what it heard into the focused window.
     if ((UntilVoice -= DeltaSeconds) <= 0)
     {
@@ -137,6 +139,35 @@ void AVerdantHUD::Tick(float DeltaSeconds)
     if (bSend && Text.IsEmpty() && Now - OpenedAt < 0.3) bSend = false;
     if (bSend && !Text.IsEmpty()) if (ACompanion* Carl = GetCarl()) Carl->Tell(Text);
     if (bSend || bCancel) CloseChat();
+}
+
+void AVerdantHUD::DrawThinking(const ACompanion& Carl, UFont* Font, float Unit)
+{
+    const float For = Carl.ThinkingFor();
+    if (For < 0) return;
+    const float Fade = FMath::Min(1.f, For / 0.25f);
+    DrawRect(FLinearColor(0.01f, 0.05f, 0.1f, 0.45f * Fade), 0, 0, Canvas->ClipX, Canvas->ClipY);
+    // Rings of light turn around his head, or the middle of the screen when he is out of sight.
+    FVector At = Project(Carl.GetActorLocation() + FVector(0, 0, 45));
+    if (At.Z <= 0 || At.X < 0 || At.X > Canvas->ClipX || At.Y < 0 || At.Y > Canvas->ClipY) At = FVector(Canvas->ClipX / 2, Canvas->ClipY * 0.42f, 1);
+    const FLinearColor Glow(0.45f, 0.95f, 1);
+    for (int32 Ring = 0; Ring < 3; ++Ring)
+    {
+        const float R = (46 + Ring * 20 + 4 * FMath::Sin(For * 5 + Ring)) * Unit, Turn = For * (Ring % 2 ? -2.6f : 2.1f) + Ring;
+        for (int32 I = 0; I < 36; ++I)
+        {
+            if (I % 12 >= 8 - Ring) continue;
+            const float A = Turn + I * UE_TWO_PI / 36, B = A + UE_TWO_PI / 36;
+            FLinearColor C = Glow; C.A = Fade * (1 - Ring * 0.25f);
+            DrawLine(At.X + FMath::Cos(A) * R, At.Y + FMath::Sin(A) * R, At.X + FMath::Cos(B) * R, At.Y + FMath::Sin(B) * R, C, 3 * Unit);
+        }
+    }
+    const FString Text = TEXT("Carl is thinking");
+    float W, H;
+    GetTextSize(Text, W, H, Font, 1.6f * Unit);
+    const float Top = FMath::Min(At.Y + 105 * Unit, Canvas->ClipY - 2 * H);
+    DrawText(Text, FLinearColor(0, 0, 0, 0.85f), At.X - W / 2 + Unit, Top + Unit, Font, 1.6f * Unit);
+    DrawText(Text, Glow, At.X - W / 2, Top, Font, 1.6f * Unit);
 }
 
 void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
@@ -228,6 +259,7 @@ void AVerdantHUD::DrawHUD()
             GetTextSize(Name, W, H, Font, Unit);
             Shadowed(Name, Above.X - W / 2, Above.Y - H, Unit, FLinearColor(0.6f, 0.95f, 1));
         }
+        DrawThinking(*Carl, Font, Unit);
         DrawChat(*Carl, Font, Unit);
         float Top = 24 * Unit;
         for (const TPair<FString, float>& Item : Carl->Pack)

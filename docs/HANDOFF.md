@@ -34,6 +34,8 @@ Carl, checked on 2026-12-27:
 - When the port is still held from the last game, the game retries every 3 seconds. Tested by holding it for 38 seconds.
 - Not tested: getting around obstacles on far terrain.
 - He ran 24 minutes on the desktop. He gave up on one deposit he could not reach, after 69 seconds, and moved on.
+- Input lag, v0.5.0: the owner felt keystrokes "queuing up". Keys reached the game in 5 to 13 ms, but while his model ran the picture fell from about 400 to 40 frames a second, with stalls near 100 ms. His thoughts now take 1 to 2 seconds instead of 2 to 3, and the world holds still for those that matter. `-InputLog` logs key delay and frame times.
+- His routine choices outside still slow the picture for about a second.
 - He senses the world as data, not pictures. He cannot hand over items yet.
 
 Chat, checked on 2026-12-27:

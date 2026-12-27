@@ -2,6 +2,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/Engine.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
@@ -99,6 +100,7 @@ void ACompanion::BeginPlay()
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/act")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnAct)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/chat")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnChat)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/photo")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnPhoto)));
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/think")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnThink)));
     Listen();
 }
 
@@ -126,6 +128,31 @@ AWardenHall* ACompanion::GetHall()
 }
 
 bool ACompanion::IsAwake() const { return GetWorld()->GetRealTimeSeconds() - HeardAt < 15; }
+
+double ACompanion::ThinkingFor() const { return ThinkingAt < 0 ? -1 : GetWorld()->GetRealTimeSeconds() - ThinkingAt; }
+
+void ACompanion::SetThinking(bool bOn)
+{
+    if (bOn == (ThinkingAt >= 0)) return;
+    if (!bOn) UE_LOG(LogCarl, Display, TEXT("Thought for %.1f s"), ThinkingFor());
+    ThinkingAt = bOn ? GetWorld()->GetRealTimeSeconds() : -1;
+    UGameplayStatics::SetGamePaused(this, bOn);
+    // Even a still picture is redrawn, so draw it seldom.
+    GEngine->SetMaxFPS(bOn ? 20 : 100);
+}
+
+bool ACompanion::OnThink(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request)) return false;
+    const TSharedPtr<FJsonObject> In = Parse(Request);
+    bool bOn = false;
+    if (In) In->TryGetBoolField(TEXT("on"), bOn);
+    SetThinking(bOn);
+    const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetBoolField(TEXT("ok"), true);
+    Reply(Done, Out);
+    return true;
+}
 
 void ACompanion::AddLine(FChatLine::EWho Who, const FString& Text)
 {
@@ -186,6 +213,10 @@ void ACompanion::Tick(float DeltaSeconds)
         const TArray<FDeposit>& All = Planet->AllDeposits();
         if (!All.IsValidIndex(Deposit) || All[Deposit].Left <= 0)
         {
+            // On the kneeling Warden he moves straight to the next piece, then the heart. Stopping to think would waste the opening.
+            if (Deposit >= 3 && Deposit < APlanetWorld::DungeonDeposits)
+                for (int32 Next = 3; Next < APlanetWorld::DungeonDeposits; ++Next)
+                    if (All[Next].Left > 0 && !All[Next].bLocked) { Deposit = Next; TimeLeft = 40; Doing = TEXT("mining ") + Planet->NameOf(All[Next]); return; }
             const FString Name = All.IsValidIndex(Deposit) ? Planet->NameOf(All[Deposit]) : FString(TEXT("deposit"));
             Finish(FString::Printf(TEXT("Collected %d from the %s. It is now empty."), FMath::RoundToInt(Gathered), *Name));
         }

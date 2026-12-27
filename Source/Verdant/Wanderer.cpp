@@ -8,6 +8,10 @@
 #include "Engine/StaticMesh.h"
 #include "Kismet/GameplayStatics.h"
 #include "Materials/MaterialInstanceDynamic.h"
+#include "Misc/CommandLine.h"
+#include "Misc/Parse.h"
+#include "RenderTimer.h"
+#include "RHI.h"
 #include "Companion.h"
 #include "PlantShapes.h"
 #include "VerdantHUD.h"
@@ -50,6 +54,27 @@ void AWanderer::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC) return;
+
+    // -InputLog records when W reaches the game and how long frames take, to measure input lag.
+    static const bool bInputLog = FParse::Param(FCommandLine::Get(), TEXT("InputLog"));
+    if (bInputLog)
+    {
+        static bool bWasDown = false; static float Slowest = 0; static int32 Frames = 0;
+        Slowest = FMath::Max(Slowest, DeltaSeconds); ++Frames;
+        static float Second = 0, Worst = 0; static int32 Count = 0;
+        Second += DeltaSeconds; Worst = FMath::Max(Worst, DeltaSeconds); ++Count;
+        if (Second >= 1)
+        {
+            UE_LOG(LogTemp, Display, TEXT("FRAMES %d worst %.0f ms, game %.1f render %.1f gpu %.1f ms, z %.0f"), Count, Worst * 1000, FPlatformTime::ToMilliseconds(GGameThreadTime), FPlatformTime::ToMilliseconds(GRenderThreadTime), FPlatformTime::ToMilliseconds(RHIGetGPUFrameCycles()), GetActorLocation().Z);
+            Second = Worst = 0; Count = 0;
+        }
+        if (const bool bDown = PC->IsInputKeyDown(EKeys::W); bDown != bWasDown)
+        {
+            bWasDown = bDown;
+            UE_LOG(LogTemp, Display, TEXT("INPUT W %s %.3f frames %d slowest %.0f ms"), bDown ? TEXT("down") : TEXT("up"), FDateTime::UtcNow().ToUnixTimestampDecimal(), Frames, Slowest * 1000);
+            Slowest = 0; Frames = 0;
+        }
+    }
 
     if (const AVerdantHUD* HUD = PC->GetHUD<AVerdantHUD>(); HUD && HUD->IsTyping()) { bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
 
