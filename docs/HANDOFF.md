@@ -36,6 +36,7 @@ Carl, checked on 2026-12-27:
 - He ran 24 minutes on the desktop. He gave up on one deposit he could not reach, after 69 seconds, and moved on.
 - Input lag, v0.5.0: the owner felt keystrokes "queuing up". Keys reached the game in 5 to 13 ms, but while his model ran the picture fell from about 400 to 40 frames a second, with stalls near 100 ms. His thoughts now take 1 to 2 seconds instead of 2 to 3, and the world holds still for those that matter. `-InputLog` logs key delay and frame times.
 - His routine choices outside still slow the picture for about a second.
+- v0.6.1: the owner felt Carl's input clash with theirs. Carl sends no keys, but his freezes, about 11 in two minutes of their fight, ignored the player's input. Now only answering the player freezes the world, and he goes from pool to armour to heart by reflex. A full test fight was won in 121 seconds without one freeze. He also no longer blocks the player's way; that part was not tested by hand.
 - He senses the world as data, not pictures. He cannot hand over items yet.
 
 Chat, checked on 2026-12-27:

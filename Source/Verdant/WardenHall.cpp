@@ -470,7 +470,7 @@ void AWardenHall::TickWave(float DeltaSeconds)
         if (Ahead > 0 || Ahead < -WaveSpeed * DeltaSeconds - 60 || Feet > WaveHeight) continue;
         const bool bCarl = Who == Carl;
         Send(Who, LedgeSpot(bCarl ? -220 : 0), 0);
-        if (bCarl) Carl->Interrupt(TEXT("The wave washed you back to the ledge."));
+        if (bCarl && !Carl->IsMining()) Carl->Interrupt(TEXT("The wave washed you back to the ledge."));
         Announce(bCarl ? TEXT("The wave washed Carl back to the ledge.") : TEXT("The wave washed your friend back to the ledge."));
     }
 }

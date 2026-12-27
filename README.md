@@ -49,7 +49,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 
 - `make run` brings him along. His model must already be loaded on port 11439. His program never loads it, because it could take the game's graphics memory.
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
-- His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you or decides something in the dungeon, about a second. Rings turn around his head meanwhile. Routine choices outside don't stop the game. The picture is capped at 100 frames a second.
+- His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
 - His moves are `mine`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.

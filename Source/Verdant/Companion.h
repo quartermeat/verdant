@@ -39,6 +39,7 @@ public:
     bool IsAwake() const;
     /** The world ends his current order and tells him why. */
     void Interrupt(const FString& Why) { Finish(Why); }
+    bool IsMining() const { return Order == EOrder::Mine; }
     /** His mind shares the graphics card with the picture. While he thinks hard, the world holds still and the card is his. */
     void SetThinking(bool bOn);
     /** Seconds he has held the world still, or -1. */
@@ -57,6 +58,8 @@ private:
     /** Steers one tick toward Goal. True once within Near of it. */
     bool WalkToward(const FVector& Goal, float Near, float DeltaSeconds);
     void UseTool(int32 Deposit, float DeltaSeconds);
+    /** Once fighting, he goes from pool to armour to heart by reflex; thinking about each step held up the player. INDEX_NONE when there is nothing yet. */
+    int32 NextInFight();
 
     class AWardenHall* GetHall();
     UPROPERTY() TObjectPtr<AWardenHall> Hall;

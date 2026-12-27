@@ -59,6 +59,8 @@ namespace
 ACompanion::ACompanion()
 {
     PrimaryActorTick.bCanEverTick = true;
+    // He must never block the player's way.
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Ignore);
     GetCapsuleComponent()->InitCapsuleSize(38, 78);
     const auto Part = [this](const TCHAR* Name)
     {
@@ -211,16 +213,21 @@ void ACompanion::Tick(float DeltaSeconds)
     else if (Order == EOrder::Mine)
     {
         const TArray<FDeposit>& All = Planet->AllDeposits();
-        if (!All.IsValidIndex(Deposit) || All[Deposit].Left <= 0)
+        const bool bSpent = !All.IsValidIndex(Deposit) || All[Deposit].Left <= 0 || All[Deposit].bLocked;
+        if (bSpent && Deposit < APlanetWorld::DungeonDeposits && GetHall() && Hall->bInside && !Hall->IsBeaten())
         {
-            // On the kneeling Warden he moves straight to the next piece, then the heart. Stopping to think would waste the opening.
-            if (Deposit >= 3 && Deposit < APlanetWorld::DungeonDeposits)
-                for (int32 Next = 3; Next < APlanetWorld::DungeonDeposits; ++Next)
-                    if (All[Next].Left > 0 && !All[Next].bLocked) { Deposit = Next; TimeLeft = 40; Doing = TEXT("mining ") + Planet->NameOf(All[Next]); return; }
+            if (const int32 Next = NextInFight(); Next != INDEX_NONE)
+            {
+                Deposit = Next; TimeLeft = 60;
+                Doing = TEXT("mining ") + Planet->NameOf(All[Next]);
+                UE_LOG(LogCarl, Display, TEXT("Goes on to the %s"), *Planet->NameOf(All[Next]));
+            }
+        }
+        else if (bSpent)
+        {
             const FString Name = All.IsValidIndex(Deposit) ? Planet->NameOf(All[Deposit]) : FString(TEXT("deposit"));
             Finish(FString::Printf(TEXT("Collected %d from the %s. It is now empty."), FMath::RoundToInt(Gathered), *Name));
         }
-        else if (All[Deposit].bLocked) Finish(TEXT("The Warden rose, so its armour is sealed again."));
         else if (WalkToward(All[Deposit].Place.GetLocation(), Planet->ToolReach() * 0.45f, DeltaSeconds)) UseTool(Deposit, DeltaSeconds);
     }
 
@@ -231,6 +238,20 @@ void ACompanion::Tick(float DeltaSeconds)
     Eye = FMath::VInterpTo(Camera->GetComponentLocation(), Eye, DeltaSeconds, 3);
     if (FVector::DistSquared(Eye, GetActorLocation()) > FMath::Square(1500.f)) Eye = GetActorLocation() + FVector(-400, 0, 200);
     Camera->SetWorldLocationAndRotation(Eye, (GetActorLocation() + Behind.Vector() * 250 + FVector(0, 0, 40) - Eye).Rotation());
+}
+
+int32 ACompanion::NextInFight()
+{
+    const TArray<FDeposit>& All = Planet->AllDeposits();
+    // An opening comes first.
+    for (int32 I = 3; I < APlanetWorld::DungeonDeposits; ++I) if (All[I].Left > 0 && !All[I].bLocked) return I;
+    // Then the pool the player is farthest from, which shares the work and still helps with the last one.
+    const APawn* Friend = UGameplayStatics::GetPlayerPawn(this, 0);
+    int32 Best = INDEX_NONE;
+    float Far = -1;
+    for (int32 I = 0; I < 3; ++I)
+        if (const float D = Friend ? FVector::Dist2D(Friend->GetActorLocation(), All[I].Place.GetLocation()) : 0; All[I].Left > 0 && D > Far) { Far = D; Best = I; }
+    return Best;
 }
 
 bool ACompanion::WalkToward(const FVector& To, float Near, float DeltaSeconds)

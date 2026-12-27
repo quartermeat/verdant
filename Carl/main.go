@@ -37,8 +37,8 @@ On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose 
 When your senses include "hall", you are in a dungeon with a boss, the Warden:
 - The ledge is safe. While your friend is up there, stay with "wait" and plan together: talk about what you both see. If they told you to stay, wait or leave it to them, use "wait" and keep waiting whatever happens, even if the fight starts or goes badly, until they say otherwise. Otherwise start when they drop down.
 - Each of you drains one pool in 20 seconds, two people on one pool take 10, and a dry pool refills after 38 seconds. Half-drained pools fill back up when left alone.
-- Once the fight starts, keep to the plan you agreed, and carry on from step to step without being told. With no plan, take a pool your friend is not at.
-- Once all three are dry it kneels for 20 seconds, then every pool refills. Every second counts: mine any piece of its armour, and you go on through the rest and the heart by yourself.
+- Once the fight starts, mine the pool you agreed on, or one your friend is not at. From there your body fights on by itself: the next pool, the armour, then the heart. Give a new order only when your friend wants something else.
+- Once all three are dry it kneels for 20 seconds, then every pool refills. Every second counts: mine its armour, then its heart.
 - Your body jumps the wave by itself.
 - Use "go" to stand ready beside something without mining it.
 
@@ -278,6 +278,10 @@ func main() {
 		if eventID <= noticed {
 			event = ""
 		}
+		// Mid-fight his body carries on by itself, and thinking would only slow the picture.
+		if event != "" && message == 0 && s.Busy && strings.HasPrefix(s.Doing, "mining") {
+			noticed, event = eventID, ""
+		}
 		if s.Busy && message == 0 && event == "" {
 			continue
 		}
@@ -286,8 +290,8 @@ func main() {
 		}
 
 		start := time.Now()
-		// Routine choices out in the world are not worth stopping the game for.
-		holds := message > 0 || len(s.Hall) > 0
+		// Only an answer to the friend is worth stopping the game for: their keys and mouse do nothing meanwhile.
+		holds := message > 0
 		if holds {
 			hold(true)
 		}
