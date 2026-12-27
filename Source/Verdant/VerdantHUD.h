@@ -21,6 +21,9 @@ private:
     void CloseChat();
     void FreeMouse();
     void GrabMouse();
+    /** Runs Voxtype's own command: start, stop or cancel. Its Scroll Lock key works as before. */
+    void Voice(const TCHAR* Command);
+    void TickTalkKey(double Now);
     void DrawThinking(const class ACompanion& Carl, UFont* Font, float Unit);
     void DrawChat(const class ACompanion& Carl, UFont* Font, float Unit);
 
@@ -28,10 +31,13 @@ private:
     TSharedPtr<class SEditableTextBox> Box;
     /** Covers the game while the mouse is free, so the click that grabs it again does nothing else. */
     TSharedPtr<class SWidget> Veil;
-    bool bGrab = false;
+    bool bGrab = false, bSized = false;
     /** Set by the text box and carried out in Tick, because closing destroys the box. */
     bool bSend = false, bCancel = false;
-    bool bByVoice = false, bListening = false, bVoiceBusy = false;
+    bool bByVoice = false, bListening = false, bVoiceBusy = false, bVoiceReady = false;
+    /** T started this recording; bHandsFree after a tap, when a second tap sends. */
+    bool bTalking = false, bHandsFree = false;
+    double TalkAt = 0, CancelledAt = -10;
     double OpenedAt = 0, ChangedAt = 0;
     float UntilVoice = 0;
 };

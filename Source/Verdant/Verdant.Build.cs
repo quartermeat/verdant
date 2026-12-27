@@ -6,6 +6,6 @@ public class Verdant : ModuleRules
     {
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent" });
-        PrivateDependencyModuleNames.AddRange(new[] { "HTTPServer", "Slate", "SlateCore", "Json", "MeshDescription", "StaticMeshDescription", "MeshConversion" });
+        PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "HTTPServer", "Slate", "SlateCore", "Json", "MeshDescription", "StaticMeshDescription", "MeshConversion" });
     }
 }

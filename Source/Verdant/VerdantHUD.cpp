@@ -5,15 +5,29 @@
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
 #include "HAL/PlatformMisc.h"
+#include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
 #include "Styling/CoreStyle.h"
 #include "Widgets/Input/SEditableTextBox.h"
 #include "Widgets/Layout/SBorder.h"
 #include "Widgets/SCompoundWidget.h"
+#include "Widgets/SWindow.h"
+#include "GenericPlatform/GenericWindow.h"
 #include "Companion.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 #include "WardenHall.h"
+
+#if PLATFORM_LINUX
+// Unreal sets this only when it creates a window, so ask its own copy of SDL directly.
+extern "C" bool SDL_SetWindowMinimumSize(struct SDL_Window* Window, int Width, int Height);
+#endif
+
+namespace
+{
+    /** The size of one cell of the owner's desktop grid. The game opens at this size and never gets smaller. */
+    constexpr int32 LeastWidth = 858, LeastHeight = 696;
+}
 
 /** An invisible sheet over the game. A click or Escape asks for the mouse back. */
 class SMouseVeil : public SCompoundWidget
@@ -103,11 +117,52 @@ void AVerdantHUD::GrabMouse()
     if (PlayerOwner) PlayerOwner->SetInputMode(FInputModeGameOnly());
 }
 
+void AVerdantHUD::Voice(const TCHAR* Command)
+{
+    FProcHandle Process = FPlatformProcess::CreateProc(TEXT("/usr/bin/env"), *FString::Printf(TEXT("voxtype record %s"), Command), true, true, true, nullptr, 0, nullptr, nullptr);
+    FPlatformProcess::CloseProc(Process);
+    bTalking = FCString::Strcmp(Command, TEXT("start")) == 0;
+    bHandsFree = false;
+    if (FCString::Strcmp(Command, TEXT("cancel")) == 0) CancelledAt = GetWorld()->GetRealTimeSeconds();
+    UE_LOG(LogTemp, Display, TEXT("Voice %s"), Command);
+}
+
+void AVerdantHUD::TickTalkKey(double Now)
+{
+    if (bTalking && !FSlateApplication::Get().IsActive())
+    {
+        // Voxtype types into whatever has focus, so words must not land in another program.
+        Voice(TEXT("cancel"));
+        return;
+    }
+    const bool bPressed = PlayerOwner->WasInputKeyJustPressed(EKeys::T);
+    if (!bTalking)
+    {
+        if (!bPressed) return;
+        if (!bVoiceReady) OpenChat(false);
+        else if (!bVoiceBusy) { Voice(TEXT("start")); TalkAt = Now; }
+    }
+    else if (bHandsFree ? bPressed : !PlayerOwner->IsInputKeyDown(EKeys::T))
+    {
+        // Letting go sends. A quick tap keeps listening until the next one.
+        if (bHandsFree || Now - TalkAt > 0.35) Voice(TEXT("stop"));
+        else bHandsFree = true;
+    }
+}
+
 void AVerdantHUD::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!PlayerOwner) return;
     const double Now = GetWorld()->GetRealTimeSeconds();
+#if PLATFORM_LINUX
+    if (!bSized && GEngine->GameViewport)
+        if (const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow(); Window && Window->GetNativeWindow())
+        {
+            bSized = true;
+            SDL_SetWindowMinimumSize(static_cast<struct SDL_Window*>(Window->GetNativeWindow()->GetOSWindowHandle()), LeastWidth, LeastHeight);
+        }
+#endif
     // A mind that got lost in thought must not hold the game.
     if (ACompanion* Carl = GetCarl(); Carl && Carl->ThinkingFor() > 5) Carl->SetThinking(false);
     // Voxtype, the desktop's dictation, publishes its state and then types what it heard into the focused window.
@@ -122,15 +177,19 @@ void AVerdantHUD::Tick(float DeltaSeconds)
         const bool bWasListening = bListening, bWasBusy = bVoiceBusy;
         bListening = bHere && State == TEXT("recording");
         bVoiceBusy = !State.IsEmpty() && State != TEXT("idle");
+        bVoiceReady = !State.IsEmpty();
+        if (State == TEXT("idle") && Now - TalkAt > 1) bTalking = false;
         // The box opens once speaking ends, so the player can keep walking while talking.
-        if (bWasListening && !bListening && bHere) OpenChat(true);
+        if (bWasListening && !bListening && bHere && Now - CancelledAt > 1) OpenChat(true);
         if (bWasBusy && !bVoiceBusy) ChangedAt = Now;
     }
     if (!Panel)
     {
         if (bGrab) { GrabMouse(); return; }
-        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape)) { FreeMouse(); return; }
-        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) || PlayerOwner->WasInputKeyJustPressed(EKeys::T) || PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp)) OpenChat(false);
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape)) { if (bTalking) Voice(TEXT("cancel")); else FreeMouse(); return; }
+        if (!Veil) TickTalkKey(Now);
+        if (Panel) return;
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) || PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp)) OpenChat(false);
         return;
     }
     const FString Text = Box->GetText().ToString().TrimStartAndEnd();
@@ -202,8 +261,8 @@ void AVerdantHUD::DrawChat(const ACompanion& Carl, UFont* Font, float Unit)
         else Add(TEXT("You: ") + Line.Text, FLinearColor::White);
     }
     if (Carl.OwesReply() && Carl.IsAwake()) Add(TEXT("Carl is thinking..."), Voice * 0.8f);
-    if (bListening) Add(TEXT("Listening..."), Hint);
-    else if (Carl.Chat.IsEmpty() && Now < 45) Add(TEXT("Talk to Carl: hold Scroll Lock and speak, or scroll up or press Enter to type."), Hint);
+    if (bListening) Add(bHandsFree ? TEXT("Listening... Press T to send, Escape to cancel.") : TEXT("Listening..."), Hint);
+    else if (Carl.Chat.IsEmpty() && Now < 45) Add(TEXT("Talk to Carl: hold T and speak, or scroll up or press Enter to type."), Hint);
     if (Veil && !Panel) Add(TEXT("Mouse free. Click here to play."), Hint);
     else if (Now < 45) Add(TEXT("Press Escape to free the mouse."), Hint);
     float Y = Canvas->ClipY - 55 * Unit - Rows.Num() * 20 * Unit;

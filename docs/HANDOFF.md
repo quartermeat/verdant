@@ -43,6 +43,8 @@ Chat, checked on 2026-12-27:
 - Seven messages to the real model got fitting answers and actions in 3 to 4 seconds, including the misheard "rose courts", a question in the middle of a task, and a request he had to decline.
 - On a private virtual desktop (`kwin_wayland --virtual`), these worked: sending with Enter and with a click, cancelling with Escape and right click, a simulated dictation that sent itself, a silent dictation, walking afterwards, and the middle-button view switch.
 - v0.4.1: Escape frees the mouse and a click or Escape grabs it again. On the same kind of private desktop, pushing the pointer outward 40 times left it inside while playing and while the chat box was open, and let it out while free. Walking stopped while free, and dictation still worked.
+- v0.6.0: T talks while the game has focus. With a stand-in recorder, these worked: hold and let go, tap to start and again to send, Escape to cancel, cancelling when another window takes focus, and typing words with a T in them. The real recorder started and cancelled by the same commands.
+- The owner's mouse "seemed to drift off" on v0.5.0. It could not be reproduced: a focused game held the pointer in ten tests, and it got out only when another window took focus.
 - Not tested: "mine this one" while pointing, and the notice shown when Carl is asleep.
 - The owner talked to Carl by real dictation at 14:32 and said it works well. One phrase was misheard. Carl praised the graphics, although he cannot see them.
 - The conversation is not saved between sessions.

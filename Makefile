@@ -18,7 +18,7 @@ assets: build
 	"$(BIN)/UnrealEditor-Cmd" "$(PROJECT)" -run=pythonscript -script="$(CURDIR)/Tools/make_assets.py" -unattended -nosplash -AllowCommandletRendering -RenderOffscreen
 
 # Full quality ran out of memory with 2 GB of graphics memory free, so run lighter when little is free.
-GAME := "$(BIN)/UnrealEditor" "$(PROJECT)" -game -windowed -ResX=1280 -ResY=720 -NoSplash
+GAME := "$(BIN)/UnrealEditor" "$(PROJECT)" -game -windowed -ResX=858 -ResY=696 -NoSplash
 LIGHT := -noraytracing -dpcvars="r.RayTracing.Enable=0,r.Lumen.HardwareRayTracing=0,r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=2,r.Shadow.Virtual.Enable=0,r.VolumetricFog=0,r.Streaming.PoolSize=200,sg.ShadowQuality=1,sg.EffectsQuality=1,sg.PostProcessQuality=1,r.ScreenPercentage=70"
 FREE = $(shell nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
 # Carl's mind joins when the game answers and leaves when it closes. It needs his model to be loaded already.
