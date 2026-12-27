@@ -37,6 +37,7 @@ public:
     int32 EventId = 0;
     double EventAt = -100;
     FString Mood() const;
+    bool IsBeaten() const { return State == EMood::Fallen; }
 
 private:
     enum class EMood : uint8 { Walking, Winding, Slamming, Kneeling, Fallen };
@@ -65,8 +66,10 @@ private:
     UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> Water;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Heart;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Wave;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Exit;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> PoolLamps;
     UPROPERTY() TObjectPtr<UPointLightComponent> HeartLamp;
+    UPROPERTY() TObjectPtr<UPointLightComponent> ExitLamp;
 
     EMood State = EMood::Walking;
     float Clock = 0, Circuit = 0, Crouch = 0, Raise = 0, WaveRadius = -1;
@@ -76,5 +79,5 @@ private:
     bool bFriendDown = false;
 
     float TestClock = -1;
-    bool bTestSolo = false, bTestWatch = false, bTestHit = false;
+    bool bTestSolo = false, bTestWatch = false, bTestHit = false, bTestExit = false;
 };

@@ -218,6 +218,11 @@ void AWardenHall::BeginPlay()
     Part(Doorway(FLinearColor(0.75f, 0.85f, 1, 0.8f)), TEXT("M_Glow"), RootComponent)->SetWorldLocation(Centre + FVector(-2890, 0, LedgeTop));
     Lamp(Centre + FVector(-2700, 0, LedgeTop + 250), FLinearColor(0.7f, 0.8f, 1), 12, 1400);
 
+    // The ledge is too high to climb, so victory opens a second way out at its foot.
+    Exit = Part(Doorway(FLinearColor(0.3f, 1, 0.55f, 1)), TEXT("M_Glow"), RootComponent);
+    Exit->SetWorldLocation(Centre + FVector(LedgeEdge + 25, 0, 0));
+    ExitLamp = Lamp(Centre + FVector(LedgeEdge + 300, 0, 250), FLinearColor(0.3f, 1, 0.55f), 60, 2500);
+
     const FVector2D Gate = GatePlace();
     const FVector GateAt(Gate.X, Gate.Y, Planet->HeightAt(Gate.X, Gate.Y));
     Part(Doorway(FLinearColor(0.2f, 0.6f, 1, 1)), TEXT("M_Glow"), RootComponent)->SetWorldLocationAndRotation(GateAt, FRotator(0, (-GateAt).Rotation().Yaw, 0));
@@ -254,6 +259,7 @@ void AWardenHall::BeginPlay()
     FString Mode;
     if (FParse::Param(FCommandLine::Get(), TEXT("FightTest"))) TestClock = 0;
     if (FParse::Param(FCommandLine::Get(), TEXT("FightWatch"))) { TestClock = 0; bTestWatch = true; }
+    if (FParse::Param(FCommandLine::Get(), TEXT("FightExit"))) { TestClock = 0; bTestExit = true; }
     if (FParse::Param(FCommandLine::Get(), TEXT("FightSolo"))) { TestClock = 0; bTestSolo = true; }
 }
 
@@ -276,6 +282,7 @@ void AWardenHall::Reset()
     Set(HeartId, TEXT("Warden's heart"), TEXT("Nectar"), HeartAmount, 0.85f, true);
     State = EMood::Walking; Clock = 0; Circuit = 0; Crouch = Raise = 0; WaveRadius = -1; bFriendDown = false;
     Warden->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
+    Exit->SetVisibility(false); ExitLamp->SetVisibility(false);
 }
 
 void AWardenHall::Announce(const FString& Text)
@@ -356,6 +363,7 @@ void AWardenHall::Tick(float DeltaSeconds)
         return;
     }
     if (P.Z > Centre.Z + LedgeTop && P.X < Centre.X - 2770 && FMath::Abs(P.Y - Centre.Y) < 170) { Leave(); return; }
+    if (State == EMood::Fallen && InArena(P) && P.X < Centre.X + LedgeEdge + 130 && FMath::Abs(P.Y - Centre.Y) < 170) { Leave(); return; }
     if (!bFriendDown && InArena(P)) { bFriendDown = true; if (State != EMood::Fallen) Announce(TEXT("Your friend dropped into the arena. The fight is on.")); }
     TickPools(DeltaSeconds);
     TickWarden(DeltaSeconds);
@@ -418,7 +426,8 @@ void AWardenHall::TickWarden(float DeltaSeconds)
         SetMood(EMood::Fallen);
         for (int32 I = 0; I < 3; ++I) All[I].Left = 0;
         WaveRadius = -1; Wave->SetVisibility(false);
-        Announce(TEXT("The Warden has fallen."));
+        Exit->SetVisibility(true); ExitLamp->SetVisibility(true);
+        Announce(TEXT("The Warden has fallen. A green door opens below the ledge."));
     }
 
     // It only fights people on the floor.
@@ -509,12 +518,13 @@ TSharedRef<FJsonObject> AWardenHall::Describe() const
     O->SetObjectField(TEXT("pools"), Pools);
     O->SetStringField(TEXT("you_are"), Carl && InArena(Carl->GetActorLocation()) ? TEXT("on the arena floor") : TEXT("on the safe ledge"));
     O->SetStringField(TEXT("friend_is"), InArena(Player->GetActorLocation()) ? TEXT("on the arena floor") : TEXT("on the safe ledge"));
+    O->SetStringField(TEXT("way_out"), State == EMood::Fallen ? TEXT("the green door at the foot of the ledge, on the arena floor. Your friend walks through it and you come along") : TEXT("the door at the back of the safe ledge. The ledge is too high to climb from the floor"));
     O->SetStringField(TEXT("event"), Event);
     O->SetNumberField(TEXT("event_id"), EventId);
     return O;
 }
 
-/** -FightTest plays the player's part with Carl; -FightSolo tries it alone. -FightWatch looks on from the ledge, then lets the wave hit and leaves. All log the outcome and quit. */
+/** -FightTest plays the player's part with Carl and walks out; -FightExit fells the Warden at once to check the way out; -FightSolo tries it alone. -FightWatch looks on from the ledge, then lets the wave hit and leaves. All log the outcome and quit. */
 void AWardenHall::TestFight(float DeltaSeconds)
 {
     AWanderer* Walker = Cast<AWanderer>(Player);
@@ -526,9 +536,9 @@ void AWardenHall::TestFight(float DeltaSeconds)
     if (At(6)) { const FVector2D G = GatePlace(); Player->TeleportTo(FVector(G, Planet->HeightAt(G.X, G.Y) + 120), FRotator::ZeroRotator, false, true); }
     if (At(9) && !bTestSolo && !bTestWatch) Carl->Tell(TEXT("Carl, when I drop down you drain the red pool, then help me with the gold one. When it kneels, break its armour with me."));
     if (At(9) && bTestSolo) Carl->Tell(TEXT("Carl, stay up here on the ledge and wait. I am doing this alone."));
-    if (At(150) || (State == EMood::Fallen && Clock > 4))
+    if (At(150) || (State == EMood::Fallen && !bInside))
     {
-        UE_LOG(LogWarden, Display, TEXT("TEST %s after %.0f s of fighting"), State == EMood::Fallen ? TEXT("WON") : TEXT("NOT WON"), TestClock - 16);
+        UE_LOG(LogWarden, Display, TEXT("TEST %s after %.0f s"), State == EMood::Fallen ? bInside ? TEXT("WON BUT STUCK INSIDE") : TEXT("WON AND WALKED OUT") : TEXT("NOT WON"), TestClock - 16);
         FPlatformMisc::RequestExit(false);
         TestClock = -1;
         return;
@@ -547,6 +557,14 @@ void AWardenHall::TestFight(float DeltaSeconds)
     if (TestClock < 16 || !bInside) return;
     const TArray<FDeposit>& All = Planet->AllDeposits();
     const FVector Here = Player->GetActorLocation(), Eye = Here + FVector(0, 0, 72);
+    if (bTestExit && InArena(Here)) Planet->DepositsForDungeon()[HeartId].Left = 0;
+    if (State == EMood::Fallen)
+    {
+        const FVector Out = Centre + FVector(LedgeEdge, 0, 200) - Here;
+        PC->SetControlRotation(Out.Rotation());
+        if (Clock > 5) Player->AddMovementInput(Out.GetSafeNormal2D());
+        return;
+    }
     // Blue first, then gold, then red; when it kneels, the nearest piece of it.
     int32 Goal = INDEX_NONE;
     for (const int32 I : {1, 2, 0}) if (Goal == INDEX_NONE && All[I].Left > 0) Goal = I;

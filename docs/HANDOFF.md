@@ -22,7 +22,8 @@ The Warden, checked on 2026-12-27 with a stand-in for the player and Carl's real
 - Together they won twice, in two rounds each, after about 2 minutes. The stand-in never misses a jump, so a person will take longer.
 - Alone, with Carl told to stay on the ledge, the stand-in never made the Warden kneel in 134 seconds. Carl kept waiting as asked. In an earlier run he had joined in anyway, and his instructions were corrected.
 - The wave washes the player back to the ledge, and the door leads outside.
-- Not tested: a person playing it, and walking into the gate (the test teleports there). Winning gives no reward yet: the Pour ability is agreed but not built.
+- The owner and Carl beat the Warden on 2026-12-27, about two and a half minutes after its first wind-up in the log, then found no way out: the ledge can't be climbed. v0.4.2 opens a green door at its foot on victory; `-FightExit` walked out through it.
+- Winning gives no reward yet: the Pour ability is agreed but not built.
 - There is no sound anywhere in the game.
 
 Carl, checked on 2026-12-27:

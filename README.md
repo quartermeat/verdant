@@ -33,9 +33,9 @@ You land facing a stone gate. Walk into it, and you and Carl stand on a safe led
 - Three pools feed the Warden. It kneels only while all three are dry. A dry pool refills after 38 seconds, and a half-drained one fills back up when left alone, so you need Carl.
 - While it kneels, mine off its four pieces of armour, then drain its heart. Armour you finish off stays off, and the heart keeps its damage.
 - When it raises its fists, get ready to jump the wave. Getting hit washes you back to the ledge.
-- The door behind the ledge leads out. Going back in starts the fight again.
+- The door behind the ledge leads out. When the Warden falls, a green door opens at the foot of the ledge, because the ledge is too high to climb. Going back in starts the fight again.
 
-The fight's numbers are at the top of `Source/Verdant/WardenHall.cpp`. For testing, `-FightTest` plays your part with Carl, `-FightSolo` tries it alone, and `-FightWatch` checks the wave and the way out.
+The fight's numbers are at the top of `Source/Verdant/WardenHall.cpp`. For testing, `-FightTest` plays your part with Carl, `-FightExit` checks the way out after a win, `-FightSolo` tries it alone, and `-FightWatch` checks the wave and the way out.
 
 ## Carl
 

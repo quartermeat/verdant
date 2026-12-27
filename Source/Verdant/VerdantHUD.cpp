@@ -254,7 +254,7 @@ void AVerdantHUD::DrawHUD()
             DrawRect(FLinearColor(0, 0, 0, 0.55f), X, Top, W, 7 * Unit);
             DrawRect(Color, X, Top, W * D.Left / D.Full, 7 * Unit);
         };
-        Middle(TEXT("The Warden, ") + Hall->Mood(), 20 * Unit, 1.2f * Unit, FLinearColor(1, 0.8f, 0.55f));
+        Middle(Hall->IsBeaten() ? FString(TEXT("The Warden has fallen. Leave by the green door below the ledge.")) : TEXT("The Warden, ") + Hall->Mood(), 20 * Unit, 1.2f * Unit, FLinearColor(1, 0.8f, 0.55f));
         // Four pieces of armour, then the heart under them.
         for (int32 I = 0; I < 4; ++I) Bar(CX + (I * 52 - 103) * Unit, 46 * Unit, 48 * Unit, All[3 + I], FLinearColor(1, 0.4f, 0.1f));
         Bar(CX - 103 * Unit, 57 * Unit, 204 * Unit, All[7], FLinearColor(1, 0.65f, 0.2f));
