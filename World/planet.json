@@ -1,0 +1,31 @@
+{
+  "player":  { "walk": 480, "jump": 620, "gravity": 0.75 },
+  "sky": {
+    "sun_pitch": -33, "sun_yaw": 330, "sun_intensity": 9, "sun_color": [1.0, 0.86, 0.7],
+    "rayleigh": [0.2, 0.36, 0.95], "fog_density": 0.008, "fog_color": [0.35, 0.55, 0.6],
+    "exposure": 0.0, "bloom": 0.9, "clouds": true,
+    "giant": { "yaw": 28, "pitch": 21, "size": 1.0, "color": [0.9, 0.5, 0.42], "band": [0.35, 0.22, 0.5] }
+  },
+  "ground": {
+    "seed": 7, "hills": 2600, "mountains": 24000, "water": -350,
+    "moss": [0.05, 0.19, 0.05], "meadow": [0.12, 0.27, 0.06], "sand": [0.5, 0.4, 0.27], "rock": [0.16, 0.13, 0.17]
+  },
+  "water": { "color": [0.01, 0.11, 0.12] },
+  "plants": {
+    "trees": 2600, "spires": 700, "mushrooms": 900, "flowers": 14000, "rocks": 900, "grass_per_cell": 1700,
+    "bark": [0.13, 0.08, 0.07], "leaf_a": [0.04, 0.30, 0.13], "leaf_b": [0.55, 0.12, 0.34],
+    "grass": [0.09, 0.31, 0.07], "glow_a": [0.1, 0.9, 0.8], "glow_b": [0.9, 0.35, 0.9]
+  },
+  "tool": { "reach": 1100, "rate": 18, "regrow_seconds": 180 },
+  "resources": [
+    { "name": "Lumenite",    "state": "solid",  "color": [0.15, 0.75, 1.0],  "deposits": 260, "amount": 60 },
+    { "name": "Emberglass",  "state": "solid",  "color": [1.0, 0.35, 0.08],  "deposits": 180, "amount": 80 },
+    { "name": "Rose Quartz", "state": "solid",  "color": [1.0, 0.3, 0.6],    "deposits": 200, "amount": 60 },
+    { "name": "Verdant Ore", "state": "solid",  "color": [0.2, 0.85, 0.25],  "deposits": 240, "amount": 100 },
+    { "name": "Water",       "state": "liquid", "color": [0.1, 0.5, 0.8],    "deposits": 60,  "amount": 200 },
+    { "name": "Nectar",      "state": "liquid", "color": [1.0, 0.65, 0.1],   "deposits": 160, "amount": 120 },
+    { "name": "Mercuria",    "state": "liquid", "color": [0.7, 0.72, 0.85],  "deposits": 110, "amount": 90 },
+    { "name": "Aether",      "state": "gas",    "color": [0.55, 0.35, 1.0],  "deposits": 150, "amount": 90 },
+    { "name": "Mistral",     "state": "gas",    "color": [0.35, 0.95, 0.75], "deposits": 130, "amount": 110 }
+  ]
+}

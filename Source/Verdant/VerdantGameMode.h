@@ -1,0 +1,16 @@
+#pragma once
+#include "GameFramework/GameModeBase.h"
+#include "VerdantGameMode.generated.h"
+
+UCLASS()
+class AVerdantGameMode : public AGameModeBase
+{
+    GENERATED_BODY()
+public:
+    AVerdantGameMode();
+    virtual void InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage) override;
+    virtual void RestartPlayer(AController* NewPlayer) override;
+
+private:
+    UPROPERTY() TObjectPtr<class APlanetWorld> Planet;
+};

@@ -1,0 +1,12 @@
+{
+    "FileVersion": 3,
+    "EngineAssociation": "5.9",
+    "Category": "Games",
+    "Description": "Verdant: a lush alien world to wander on foot.",
+    "Modules": [ { "Name": "Verdant", "Type": "Runtime", "LoadingPhase": "Default" } ],
+    "Plugins": [
+        { "Name": "ProceduralMeshComponent", "Enabled": true },
+        { "Name": "PythonScriptPlugin", "Enabled": true },
+        { "Name": "EditorScriptingUtilities", "Enabled": true }
+    ]
+}
