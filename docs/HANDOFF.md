@@ -60,3 +60,13 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 - Voxtype dictation uses the 3.5 mm headset mic at 20% gain, bypasses EasyEffects, and no longer waits for modifier keys. The owner's E key is broken, so expect dictated or E-less messages.
 - `crown-grid/Unreal` targets engine 5.6 and has never been built. The installed engine is 5.9.
+
+## Parked design idea
+
+Relayed by another Claude session on 2026-12-27 as the owner's direction, "design idea only". Confirm it with the owner before building any of it.
+
+- The player and Carl stay a duo across worlds, sharing inventory and progression.
+- Carl remembers experiences across sessions and games, and draws on adventures, lessons and teamwork in later talk and decisions.
+- New worlds are built around that partnership.
+
+Today nothing is saved: packs are separate and empty at each launch, and Carl's memory ends with the session.
