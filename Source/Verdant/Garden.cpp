@@ -330,7 +330,9 @@ void AGarden::TickRoots(float DeltaSeconds)
         for (int32 I = 0; I < 4; ++I) All[FirstRoot + I].bLocked = true;
         All[HeartId].bLocked = true;
         Planet->Progress.Beaten.Add(TEXT("husk"));
-        Announce(TEXT("It drinks its fill, and it blooms."));
+        const bool bFirst = !Planet->CanSet();
+        Planet->Progress.Skills.Add(TEXT("set"));
+        Announce(bFirst ? TEXT("It blooms, and gives you Set: what you dug up, you can put down.") : TEXT("It drinks its fill, and it blooms."));
         if (Carl) Carl->Interrupt(TEXT("The Husk's heart is full. It bloomed, and the whole garden came back to life. A green door opened below the ledge."));
     }
     else if (State == EMood::Open && Clock > OpenSeconds)

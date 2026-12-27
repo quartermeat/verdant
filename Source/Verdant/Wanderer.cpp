@@ -12,6 +12,7 @@
 #include "Misc/Parse.h"
 #include "RenderTimer.h"
 #include "RHI.h"
+#include "Blocks.h"
 #include "Companion.h"
 #include "PlantShapes.h"
 #include "VerdantHUD.h"
@@ -98,6 +99,8 @@ void AWanderer::Tick(float DeltaSeconds)
         }
     }
 
+    static const bool bSetTest = FParse::Param(FCommandLine::Get(), TEXT("SetTest"));
+    if (bSetTest) { TestSet(PC, DeltaSeconds); if (!IsValid(PC)) return; }
     DropStuckKeys(PC, DeltaSeconds);
 
     if (const AVerdantHUD* HUD = PC->GetHUD<AVerdantHUD>(); HUD && HUD->IsTyping()) { bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
@@ -186,6 +189,16 @@ APlanetWorld* AWanderer::GetPlanet()
     return Planet;
 }
 
+void AWanderer::SetBlock()
+{
+    if (!GetPlanet() || !Planet->CanSet()) return;
+    UntilSet = 0.12f;
+    const FString Why = Planet->GetBlocks()->SetAt(Camera->GetComponentLocation(), GetControlRotation().Vector(), this, Pack);
+    if (Why.IsEmpty()) return;
+    Hint = Why.Left(1).ToUpper() + Why.Mid(1) + TEXT(".");
+    HintAt = GetWorld()->GetTimeSeconds();
+}
+
 void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
 {
     if (!GetPlanet()) return;
@@ -198,6 +211,14 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     }
     const FVector Eye = Camera->GetComponentLocation(), Aim = GetControlRotation().Vector();
     Target = Planet->FindTarget(Eye, Aim);
+    const bool bLeft = PC->IsInputKeyDown(EKeys::LeftMouseButton);
+    if (!bLeft) bPressWalks = false;
+    else if (!Target.IsValid() && !bPressMined) bPressWalks = true;
+    if (bPressWalks && Target.Block != INDEX_NONE) Target = FMineTarget();
+
+    // One notch down, or Q, sets one block.
+    UntilSet -= DeltaSeconds;
+    if (UntilSet <= 0 && (PC->WasInputKeyJustPressed(EKeys::MouseScrollDown) || PC->WasInputKeyJustPressed(EKeys::Q) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Left))) SetBlock();
     const bool bHeld = bAutoMine || PC->IsInputKeyDown(EKeys::LeftMouseButton) || PC->IsInputKeyDown(EKeys::F) || PC->GetInputAnalogKeyState(EKeys::Gamepad_RightTriggerAxis) > 0.3f;
     bMining = bHeld && Target.IsValid();
     if (!PC->IsInputKeyDown(EKeys::LeftMouseButton)) bPressMined = false;
@@ -218,4 +239,40 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
     Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));
     if (BeamMaterial) BeamMaterial->SetVectorParameterValue(TEXT("Color"), Kind.Color);
+}
+
+void AWanderer::TestSet(APlayerController* PC, float DeltaSeconds)
+{
+    if (!GetPlanet() || !Planet->GetBlocks()) return;
+    ACompanion* Carl = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()));
+    const auto Say = [&](const FString& Text) { UE_LOG(LogInputs, Display, TEXT("TEST %s"), *Text); };
+    const float Was = TestClock;
+    TestClock += DeltaSeconds;
+    const auto At = [&](float T) { return Was < T && TestClock >= T; };
+    ABlocks* Blocks = Planet->GetBlocks();
+    static FVector From; static float Highest = -1e6f;
+    if (At(4)) { From = GetActorLocation(); Say(FString::Printf(TEXT("begins with %d blocks"), Blocks->Num())); PC->SetControlRotation(FRotator(-30, 180, 0)); SetBlock(); Say(TEXT("without the skill: ") + FString::FromInt(Blocks->Num())); Planet->Progress.Skills.Add(TEXT("set")); SetBlock(); Say(TEXT("with no solids: ") + Hint); Pack.Add(TEXT("Emberglass"), 100); }
+    if (At(5)) SetBlock();
+    if (At(5.5f)) { SetBlock(); Say(FString::Printf(TEXT("set two at one spot: %d stand, %.0f Emberglass left"), Blocks->Num(), Pack.FindRef(TEXT("Emberglass")))); }
+    if (At(6)) { PC->SetControlRotation(FRotator(-88, 180, 0)); Hint.Reset(); SetBlock(); Say(TEXT("under own feet: ") + Hint); }
+    if (At(7)) { PC->SetControlRotation(FRotator(-30, 180, 0)); bAutoMine = true; }
+    if (At(9.5f)) { bAutoMine = false; Say(FString::Printf(TEXT("mined back: %d stand, %.0f Emberglass"), Blocks->Num(), Pack.FindRef(TEXT("Emberglass")))); }
+    if (At(10) && Carl) { Carl->Pack.Add(TEXT("Rose Quartz"), 400); PC->SetControlRotation(FRotator(-14, 180, 0)); TestStage = Blocks->Num(); Carl->Tell(TEXT("Carl, can you build me some steps right here?")); }
+    if (At(26)) Say(FString::Printf(TEXT("Carl set %d blocks for steps"), Blocks->Num() - TestStage));
+    if (TestClock > 26 && TestClock < 38)
+    {
+        // Runs and jumps up them.
+        PC->SetControlRotation(FRotator(-14, 180, 0));
+        if (Highest < From.Z + 400) AddMovementInput(FVector(-1, 0, 0));
+        if (GetCharacterMovement()->IsMovingOnGround() && FMath::Abs(GetVelocity().X) < 200 && Highest < From.Z + 400) LaunchCharacter(FVector(0, 0, 620), false, true);
+        if (GetCharacterMovement()->IsMovingOnGround() && GetActorLocation().Z > Highest + 20)
+        {
+            Highest = GetActorLocation().Z;
+            Say(FString::Printf(TEXT("stands at %.0f, on %s, feet %.0f"), GetActorLocation().X, *GetNameSafe(GetMovementBase()), Highest - 90));
+        }
+    }
+    if (At(38)) Say(FString::Printf(TEXT("climbed %.0f cm"), Highest - From.Z));
+    if (At(39) && Carl) { TestStage = Blocks->Num(); Carl->Tell(TEXT("Now build a bridge in front of me.")); }
+    if (At(54)) Say(FString::Printf(TEXT("Carl set %d blocks for a bridge"), Blocks->Num() - TestStage));
+    if (At(55)) { Say(FString::Printf(TEXT("ends with %d blocks"), Blocks->Num())); FPlatformMisc::RequestExit(false); }
 }

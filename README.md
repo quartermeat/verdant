@@ -11,6 +11,7 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Look | mouse | move | right stick |
 | Walk | WASD or arrows | hold left button on open ground | left stick |
 | Mine, or pour into a basin | F | hold left button on it | right trigger |
+| Set a block | Q | scroll down one notch | X |
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
 | Talk to Carl | hold T and speak, or tap T to start and again to send; Enter to type | scroll up, then click to send | |
@@ -65,9 +66,22 @@ The third gate of the ring stands to the right of the Warden's. Its basin has a 
 
 A basin takes what it needs by itself, so there is no liquid to select. The numbers are at the top of `Source/Verdant/Garden.cpp`. For testing, `-GardenTest` plays your part with Carl, `-GardenSolo` tries it alone, and `-GardenBloom` wins at once.
 
+## Set
+
+![Carl building quartz steps](docs/set.png)
+
+When the Husk blooms it gives you and Carl **Set**: put down 20 of a solid as a block you can stand on. It uses the solid you have most of.
+
+- Blocks line up on one grid. Aim at the ground or at another block. Standing on a block and aiming out over a drop, you set the next one onward, so a bridge grows as you walk.
+- Mine a block to take it back in full. Holding the left button to walk never eats the blocks you walk up to.
+- Ask Carl for steps, a wall, a bridge or a single block. He builds where you are pointing, from his own pack.
+- Blocks stay between sessions, up to 600 of them. They hold only outside, and not right in front of a gate.
+
+`-SetTest` sets, takes back, asks Carl for steps and a bridge, and climbs. The code is `Source/Verdant/Blocks.cpp`.
+
 ## The save, and the quiet screen
 
-The game remembers your skills, opened gates, bosses won over and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
+The game remembers your skills, opened gates, bosses won over, blocks and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
 
 None of this is listed on screen. A pack amount appears for three seconds when it changes, Carl's name shows only when he is more than 15 m away or asleep, and the opening hints show only when there is no save. To know what you have, ask Carl.
 
@@ -83,7 +97,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `pour`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
+- His moves are `mine`, `pour`, `set`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

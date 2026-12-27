@@ -38,6 +38,8 @@ struct FDeposit
 struct FMineTarget
 {
     int32 Kind = INDEX_NONE, Deposit = INDEX_NONE;
+    /** Set when it is a block someone put down. */
+    int32 Block = INDEX_NONE;
     FVector Point = FVector::ZeroVector;
     bool IsValid() const { return Kind != INDEX_NONE; }
 };
@@ -68,6 +70,8 @@ public:
     int32 LiquidIn(const TMap<FString, float>& Pack) const;
     /** The liquid this pack would pour into that basin, or INDEX_NONE. */
     int32 LiquidFor(const TMap<FString, float>& Pack, const FDeposit& Basin) const;
+    bool CanSet() const { return Progress.Skills.Contains(TEXT("set")); }
+    class ABlocks* GetBlocks() const { return Blocks; }
     bool CanPour() const { return Progress.Skills.Contains(TEXT("pour")); }
     /** What is kept between sessions. */
     FProgress Progress;
@@ -115,6 +119,7 @@ private:
     UPROPERTY() TArray<TObjectPtr<UHierarchicalInstancedStaticMeshComponent>> DepositMeshes;
     TArray<FResourceKind> Kinds;
     TArray<FDeposit> Deposits;
+    UPROPERTY() TObjectPtr<ABlocks> Blocks;
     float Reach = 1100, Rate = 18, RegrowSeconds = 180;
 
     TSharedPtr<FJsonObject> Root;

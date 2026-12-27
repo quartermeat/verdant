@@ -23,6 +23,7 @@
 #include "UnrealClient.h"
 #include "Wanderer.h"
 #include "WardenHall.h"
+#include "Blocks.h"
 #include "Cistern.h"
 #include "Garden.h"
 
@@ -86,6 +87,8 @@ void APlanetWorld::EnsureBuilt()
     if (bBuilt) return;
     Progress.Load();
     Refresh();
+    Blocks = GetWorld()->SpawnActor<ABlocks>();
+    Blocks->Restore(this);
 }
 
 void APlanetWorld::EndPlay(const EEndPlayReason::Type Reason)
@@ -446,12 +449,17 @@ FMineTarget APlanetWorld::FindTarget(const FVector& Eye, const FVector& Aim) con
         Nearest = Along;
         Best.Kind = D.Kind; Best.Deposit = I; Best.Point = Eye + Aim * Along;
     }
+    float Along = Nearest;
+    if (const int32 Block = Blocks ? Blocks->Find(Eye, Aim, Nearest, Along) : INDEX_NONE; Block != INDEX_NONE)
+    {
+        Best.Block = Block; Best.Deposit = INDEX_NONE; Best.Kind = Blocks->KindOf(Block); Best.Point = Eye + Aim * Along;
+    }
     // Lakes: the beam meets the surface before the ground.
     if (!Best.IsValid() && Aim.Z < -0.02f && Eye.Z > WaterLevel)
     {
-        const float Along = (WaterLevel - Eye.Z) / Aim.Z;
-        const FVector P = Eye + Aim * Along;
-        if (Along < Reach && HeightAt(P.X, P.Y) < WaterLevel)
+        const float Down = (WaterLevel - Eye.Z) / Aim.Z;
+        const FVector P = Eye + Aim * Down;
+        if (Down < Reach && HeightAt(P.X, P.Y) < WaterLevel)
             if (const int32 Lake = Kinds.IndexOfByPredicate([](const FResourceKind& K) { return K.State == TEXT("liquid"); }); Lake != INDEX_NONE) { Best.Kind = Lake; Best.Point = P; }
     }
     return Best;
@@ -460,6 +468,7 @@ FMineTarget APlanetWorld::FindTarget(const FVector& Eye, const FVector& Aim) con
 float APlanetWorld::Mine(const FMineTarget& Target, float DeltaSeconds)
 {
     const float Bite = Rate * DeltaSeconds;
+    if (Target.Block != INDEX_NONE) return Blocks->Take(Target.Block, Bite);
     if (Target.Deposit == INDEX_NONE) return Bite;
     FDeposit& D = Deposits[Target.Deposit];
     if (D.bBasin) return 0;
@@ -504,6 +513,7 @@ int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSec
 
 float APlanetWorld::Remaining(const FMineTarget& Target) const
 {
+    if (Target.Block != INDEX_NONE) return Blocks->Left(Target.Block);
     return Target.Deposit == INDEX_NONE ? 1 : Deposits[Target.Deposit].Left / Deposits[Target.Deposit].Full;
 }
 

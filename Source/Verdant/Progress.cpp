@@ -45,7 +45,7 @@ void FProgress::Load()
     const TCHAR* Line = FCommandLine::Get();
     if (!FParse::Value(Line, TEXT("-SaveFile="), Path))
     {
-        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
         Path = FPaths::ProjectSavedDir() / TEXT("progress.json");
     }
     FString Text;
@@ -65,6 +65,16 @@ void FProgress::Load()
     ReadList(*O, TEXT("beaten"), Beaten);
     ReadAmounts(*O, TEXT("pack"), Pack);
     ReadAmounts(*O, TEXT("carl_pack"), CarlPack);
+    ReadList(*O, TEXT("learned"), Learned);
+    const TArray<TSharedPtr<FJsonValue>>* Stones;
+    if (O->TryGetArrayField(TEXT("blocks"), Stones))
+        for (const TSharedPtr<FJsonValue>& Stone : *Stones)
+        {
+            const TArray<TSharedPtr<FJsonValue>>* B;
+            if (Stone->TryGetArray(B) && B->Num() == 4) Blocks.Add({(*B)[0]->AsString(), FIntVector(int32((*B)[1]->AsNumber()), int32((*B)[2]->AsNumber()), int32((*B)[3]->AsNumber()))});
+        }
+    // The Husk gives Set, also to those who won it over before Set existed.
+    if (Beaten.Contains(TEXT("husk"))) Skills.Add(TEXT("set"));
     bool bPour = false;
     if (O->TryGetBoolField(TEXT("pour"), bPour) && bPour) Skills.Add(TEXT("pour"));    // v0.7
 }
@@ -76,6 +86,16 @@ void FProgress::Save()
     O->SetArrayField(TEXT("skills"), List(Skills));
     O->SetArrayField(TEXT("open_gates"), List(Gates));
     O->SetArrayField(TEXT("beaten"), List(Beaten));
+    O->SetArrayField(TEXT("learned"), List(Learned));
+    TArray<TSharedPtr<FJsonValue>> Stones;
+    for (const FBlock& B : Blocks)
+    {
+        TArray<TSharedPtr<FJsonValue>> Stone;
+        Stone.Add(MakeShared<FJsonValueString>(B.Kind));
+        for (const int32 N : {B.Cell.X, B.Cell.Y, B.Cell.Z}) Stone.Add(MakeShared<FJsonValueNumber>(N));
+        Stones.Add(MakeShared<FJsonValueArray>(Stone));
+    }
+    O->SetArrayField(TEXT("blocks"), Stones);
     O->SetObjectField(TEXT("pack"), Amounts(Pack));
     O->SetObjectField(TEXT("carl_pack"), Amounts(CarlPack));
     FString Text;

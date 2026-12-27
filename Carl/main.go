@@ -30,13 +30,15 @@ When your friend has just spoken:
 - Answer in "say", in one or two short sentences, and act on what they want in the same call. If they only want to talk, use "reply", which leaves your current task running.
 - Their wishes come before your own goals and hold until they change them. If they said to wait or stay, use "wait". If they said to stay with them, use "follow".
 - "This one" or "that" usually means what they are pointing at. "Come here" means "friend".
-- The screen shows them almost nothing, so you are how they check. When they ask what they or you have, or can do, answer from "pack", their "pack" under "friend", and "can_pour".
+- The screen shows them almost nothing, so you are how they check. When they ask what they or you have, or can do, answer from "pack", their "pack" under "friend", "can_pour" and "can_set".
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
-- Be honest. You can only mine, pour, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items or building, say you can't do that yet. Talk only about things in your senses, and never invent any.
+- Be honest. You can only mine, pour, set blocks, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
 On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
 
 When "can_pour" is true, the Warden's defeat has taught you and your friend to pour: you can put liquid from your pack into a basin with "pour" and the basin's id. Liquids are Water, Nectar and Mercuria. A full gate basin opens the gate beside it. Outside, pour only when your friend asks or agrees.
+
+When "can_set" is true, the Husk's gift lets you and your friend set solids down as blocks to stand on, 20 of a solid each. When they ask you to build, use "set" with a "shape": "steps" to climb (4 blocks high), a "wall", a "bridge" across a gap, or one "block". It goes up where they are pointing, from your own pack, and blocks hold only outside. They set their own by scrolling down or pressing Q, and mine any block to take it back; you can't take blocks back. Build only when they ask or agree.
 
 Some basins take only one liquid; their entry says which. The gate ringed in gold wants Nectar.
 
@@ -64,6 +66,7 @@ Reply with one JSON object. "do" is one of:
 - mine: walk to the deposit "id" and collect everything in it
 - go: walk to the deposit "id" and stand ready without mining
 - pour: walk to the basin "id" and pour liquid into it
+- set: build a "shape" out of blocks where your friend points
 - walk: explore, with "direction" and "metres" from 5 to 300
 - friend: walk to your friend once
 - follow: stay beside your friend wherever they go, until they ask for something else
@@ -84,6 +87,8 @@ type state struct {
 	Chat       []chatLine      `json:"chat"`
 	Hall       json.RawMessage `json:"hall"`
 	CanPour    bool            `json:"can_pour"`
+	CanSet     bool            `json:"can_set"`
+	Blocks     int             `json:"blocks_standing"`
 }
 
 type chatLine struct {
@@ -179,7 +184,8 @@ func loadedModel() (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set"}},
+	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge"}},
 	"id":        map[string]any{"type": "integer"},
 	"direction": map[string]any{"enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
 	"metres":    map[string]any{"type": "integer"},
@@ -199,7 +205,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)

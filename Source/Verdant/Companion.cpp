@@ -1,4 +1,5 @@
 #include "Companion.h"
+#include "Blocks.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -240,6 +241,7 @@ void ACompanion::Tick(float DeltaSeconds)
     }
 
     else if (Order == EOrder::Pour) TickPour(DeltaSeconds);
+    else if (Order == EOrder::Build) TickBuild(DeltaSeconds);
 
     // The chase view behind his shoulder, kept above the ground.
     const FRotator Behind(0, GetActorRotation().Yaw, 0);
@@ -288,6 +290,26 @@ void ACompanion::TickPour(float DeltaSeconds)
     }
     if (!WalkToward(Basin.Place.GetLocation(), Near, DeltaSeconds)) return;
     if (Planet->Pour(Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 70 * Basin.Place.GetScale3D().X), Planet->Kind(Liquid).Color);
+}
+
+void ACompanion::TickBuild(float DeltaSeconds)
+{
+    if (ToSet.IsEmpty()) { Finish(FString::Printf(TEXT("Built it with %d blocks."), WasSet)); return; }
+    const FVector At = ABlocks::Middle(ToSet[0]);
+    const FVector Away = (GetActorLocation() - At) * FVector(1, 1, 0);
+    // He stands back a little, so he isn't in the way of his own work.
+    if (Away.Size() < 230) { AddMovementInput(Away.IsNearlyZero() ? -GetActorForwardVector() : Away.GetSafeNormal()); }
+    else if (Away.Size() > 800 && !WalkToward(At, 700, DeltaSeconds)) return;
+    SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, (-Away).Rotation().Yaw, 0), DeltaSeconds, 6));
+    if (WasSet && UntilSet > 0.12f) ShowBeam(At, FLinearColor(1, 0.9f, 0.7f));
+    if ((UntilSet -= DeltaSeconds) > 0) return;
+    const FString Why = Planet->GetBlocks()->SetIn(ToSet[0], Pack);
+    if (Why.IsEmpty()) { ++WasSet; UntilSet = 0.25f; WaitedFor = 0; ToSet.RemoveAt(0); return; }
+    // Someone in the way may move; anything else will not change.
+    if (Why.Contains(TEXT("stands there")) && (WaitedFor += 0.25f) < 4) { UntilSet = 0.25f; return; }
+    WaitedFor = 0;
+    if (Why.Contains(TEXT("solids")) || Why.Contains(TEXT("no more blocks"))) { ToSet.Reset(); Finish(FString::Printf(TEXT("Stopped after %d blocks: %s."), WasSet, *Why)); return; }
+    ToSet.RemoveAt(0);
 }
 
 int32 ACompanion::NextInFight()
@@ -394,6 +416,8 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     const bool bIndoors = Room != nullptr;
     if (Room) O->SetObjectField(TEXT("hall"), Room->Describe());
     O->SetBoolField(TEXT("can_pour"), Planet->CanPour());
+    O->SetBoolField(TEXT("can_set"), Planet->CanSet());
+    O->SetNumberField(TEXT("blocks_standing"), Planet->GetBlocks() ? Planet->GetBlocks()->Num() : 0);
     // Basins are listed apart, so a nearer pool never hides one.
     for (int32 I = 0; I < All.Num(); ++I)
         if ((All[I].Left > 0 || All[I].bBasin) && !All[I].bLocked && InReach(I)) Near.FindOrAdd(All[I].bBasin ? INDEX_NONE : All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
@@ -515,6 +539,21 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (!Room && Planet->LiquidFor(Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
         Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
         Doing = TEXT("pouring into the ") + Planet->NameOf(All[Deposit]);
+    }
+    else if (Action == TEXT("set"))
+    {
+        FString Shape = TEXT("block");
+        In->TryGetStringField(TEXT("shape"), Shape);
+        const ACharacter* Friend = UGameplayStatics::GetPlayerCharacter(this, 0);
+        if (!Planet->CanSet()) return Refuse(TEXT("you can not set blocks yet: the Husk holds that ability"));
+        if (Room) return Refuse(TEXT("blocks do not hold in here, only outside"));
+        if (!Friend) return Refuse(TEXT("your friend is not here"));
+        // Built where the friend is pointing, facing the way they face.
+        const FVector Eye = Friend->GetActorLocation() + FVector(0, 0, 72), Aim = Friend->GetControlRotation().Vector();
+        ToSet = Planet->GetBlocks()->Plan(Shape, Friend->GetActorLocation() - FVector(0, 0, 90), Planet->GetBlocks()->Pointed(Eye, Aim, 1500), Aim.Rotation().Yaw);
+        if (ToSet.IsEmpty()) return Refuse(TEXT("there is no room for it there"));
+        Order = EOrder::Build; WasSet = 0; UntilSet = WaitedFor = 0; Goal = ABlocks::Middle(ToSet[0]);
+        Doing = Shape == TEXT("steps") ? TEXT("building steps") : TEXT("building a ") + Shape;
     }
     else if (Action == TEXT("walk"))
     {

@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -43,8 +43,15 @@ The Husk, checked on 2026-12-27 with a stand-in for the player and Carl's real m
 - Alone, the stand-in never had more than two roots pinned at once in about two minutes.
 - The arm rises beside the Husk in plain view and throws a standing player back to the ledge, and the way out works after a win.
 - The owner pictures the gates as "a stonehenge of dungeons", and said "Do it" to standing this gate in the ring and building this fight.
-- Winning is remembered in the save as `beaten: husk`, but gives nothing yet: Set is not built.
-- Not tested: a person playing it, and whether the arm is fair to see coming.
+- The owner and Carl won it on 2026-12-27 at 23:47 UTC, after several rounds and more than one throw by the arm. "That was an enjoyable experience."
+
+Set, checked on 2026-12-27:
+
+- With real key and wheel input on a private desktop: Q and one notch down each set one block, holding Q sets only one, typing q in the chat box sets none, and the left button takes blocks back.
+- Carl's real model built steps and a bridge when asked in plain words. The stand-in jumped up onto them and then clean over the top; a jump clears two blocks. Blocks came back after a restart.
+- A save that already had the Husk won over gets Set.
+- Not tested: walls, bridges over a real gap, and what many blocks do to the frame rate. Nothing needs Set yet.
+- A block half mined when the game closes comes back whole.
 
 Carl, checked on 2026-12-27:
 
@@ -80,7 +87,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. The owner plays the Husk. Then Set, and the other rooms of [DUNGEON-2.md](DUNGEON-2.md), which are not approved yet.
+3. A place that needs Set, as the Cistern needed Pour. Then the other rooms of [DUNGEON-2.md](DUNGEON-2.md). Neither is approved yet.
 4. Give the solids and gases a use.
 
 ## Other changes today

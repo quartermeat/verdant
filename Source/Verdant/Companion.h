@@ -46,7 +46,7 @@ public:
     double ThinkingFor() const;
 
 private:
-    enum class EOrder : uint8 { None, Walk, Mine, Pour, Come, Follow, Wait };
+    enum class EOrder : uint8 { None, Walk, Mine, Pour, Build, Come, Follow, Wait };
     void AddLine(FChatLine::EWho Who, const FString& Text);
     bool OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
@@ -62,6 +62,11 @@ private:
     /** Once fighting, he goes from pool to armour to heart by reflex; thinking about each step held up the player. INDEX_NONE when there is nothing yet. */
     int32 NextInFight();
     void TickPour(float DeltaSeconds);
+    /** Sets the next block of what he was asked to build. */
+    void TickBuild(float DeltaSeconds);
+    TArray<FIntVector> ToSet;
+    int32 WasSet = 0;
+    float UntilSet = 0, WaitedFor = 0;
     /** Whether he can walk to this deposit from where he is: each dungeon room keeps its own. */
     bool InReach(int32 Id) const;
     /** What he takes from a dungeon spring before he stops. */

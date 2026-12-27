@@ -1,6 +1,13 @@
 #pragma once
 #include "CoreMinimal.h"
 
+/** A solid put down as a block, in cells of the block grid. */
+struct FBlock
+{
+    FString Kind;
+    FIntVector Cell = FIntVector::ZeroValue;
+};
+
 /** What the game remembers between sessions, in Saved/progress.json. Players never see it listed: they ask Carl, or just use what they have. */
 struct FProgress
 {
@@ -10,6 +17,9 @@ struct FProgress
     /** Gates that stay open, by dungeon name. */
     TSet<FString> Gates;
     TMap<FString, float> Pack, CarlPack;
+    /** Skills used at least once, which need no more hints. */
+    TSet<FString> Learned;
+    TArray<FBlock> Blocks;
     /** No save was found, so the player may need the first hints. */
     bool bNew = true;
 

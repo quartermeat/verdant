@@ -342,6 +342,11 @@ void AVerdantHUD::DrawHUD()
     for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) if (!Newest || It->EventAt > Newest->EventAt) Newest = *It;
     if (Newest && GetWorld()->GetTimeSeconds() - Newest->EventAt < 6) Middle(Newest->Event.Replace(TEXT("Your friend"), TEXT("You"), ESearchCase::CaseSensitive).Replace(TEXT("your friend"), TEXT("you"), ESearchCase::CaseSensitive), 92 * Unit, 1.3f * Unit, FLinearColor::White);
 
+    if (GetWorld()->GetTimeSeconds() - Walker->HintAt < 2) Middle(Walker->Hint, CY + 70 * Unit, Unit, FLinearColor(1, 0.85f, 0.6f));
+    // Until the first block, the way to set one is shown while there is something to set and somewhere to set it.
+    else if (Planet->CanSet() && !Planet->Progress.Learned.Contains(TEXT("set")) && !ADungeon::At(GetWorld(), Walker->GetActorLocation()))
+        Middle(TEXT("Scroll down, or press Q, to set a solid as a block."), Canvas->ClipY - 40 * Unit, Unit, FLinearColor(1, 0.85f, 0.6f));
+
     if (const AWardenHall* Hall = Cast<AWardenHall>(UGameplayStatics::GetActorOfClass(this, AWardenHall::StaticClass())); Hall && Hall->bInside)
     {
         const TArray<FDeposit>& All = Planet->AllDeposits();

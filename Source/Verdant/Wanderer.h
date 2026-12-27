@@ -18,11 +18,20 @@ public:
     bool bMining = false;
     /** Holds the trigger during an unattended photo tour. */
     bool bAutoMine = false;
+    /** Puts one block down where the player points. */
+    void SetBlock();
+    /** A short word to the player, such as why a block can't go there. */
+    FString Hint;
+    double HintAt = -100;
     /** Collected amounts by resource name. */
     TMap<FString, float> Pack;
     class APlanetWorld* GetPlanet();
 
 private:
+    /** -SetTest sets blocks, asks Carl for steps, climbs them and takes one back. */
+    void TestSet(class APlayerController* PC, float DeltaSeconds);
+    float TestClock = -1;
+    int32 TestStage = 0;
     void UseTool(class APlayerController* PC, float DeltaSeconds);
     UPROPERTY() TObjectPtr<APlanetWorld> Planet;
     UPROPERTY() TObjectPtr<class UStaticMeshComponent> Tool;
@@ -32,6 +41,9 @@ private:
     float Stride = 0;
     /** This press of the left button has mined something, so it must not start walking when that runs out. */
     bool bPressMined = false;
+    /** This press is walking, so it must not eat the blocks it walks up to. */
+    bool bPressWalks = false;
+    float UntilSet = 0;
     /** Lets go of keys the game believes are held but the keyboard and mouse say are not. */
     void DropStuckKeys(class APlayerController* PC, float DeltaSeconds);
     /** Logs each change in what is moving the player, and any movement nothing asked for. */
