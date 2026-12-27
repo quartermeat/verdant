@@ -43,6 +43,5 @@ private:
 
     FVector BasinAt = FVector::ZeroVector;
     bool bOpen = false, bNear = false, bRaised = false, bCrossed = false;
-    float SpringBefore = 0, TestClock = -1;
-    double TouchedAt = -100;
+    float TestClock = -1;
 };

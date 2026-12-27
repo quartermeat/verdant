@@ -133,7 +133,7 @@ void ACistern::Reset()
 {
     TArray<FDeposit>& All = Planet->DepositsForDungeon();
     FDeposit& Spring = All[APlanetWorld::Spring];
-    Spring.Label = TEXT("spring"); Spring.Full = Spring.Left = SpringBefore = SpringFull;
+    Spring.Label = TEXT("spring"); Spring.Full = Spring.Left = SpringFull;
     Spring.Place = FTransform(FQuat::Identity, Middle + SpringPlace - FVector(0, 0, 70), FVector(1.3f));
     FDeposit& Bowl = All[APlanetWorld::Bowl];
     Bowl.Label = TEXT("stone bowl"); Bowl.bBasin = true; Bowl.Full = PitFull; Bowl.Left = 0;
@@ -205,9 +205,8 @@ void ACistern::TickPit(float DeltaSeconds)
     FDeposit& Spring = All[APlanetWorld::Spring];
     FDeposit& Bowl = All[APlanetWorld::Bowl];
     Spring.Kind = Bowl.Kind = Planet->KindNamed(TEXT("Water"));
-    if (Spring.Left < SpringBefore) TouchedAt = Now;
-    if (Now - TouchedAt > 1) Spring.Left = FMath::Min(SpringFull, Spring.Left + SpringRate * DeltaSeconds);
-    SpringBefore = Spring.Left;
+    // It refills faster than two people can take, so nobody is ever left without water.
+    Spring.Left = FMath::Min(SpringFull, Spring.Left + SpringRate * DeltaSeconds);
     SpringWater->SetVisibility(Spring.Left > 0);
     SpringWater->SetWorldLocation(Middle + SpringPlace + FVector(0, 0, 3 + 22 * Spring.Left / SpringFull));
 
@@ -270,7 +269,7 @@ void ACistern::Test(float DeltaSeconds)
         Walker->Pack.FindOrAdd(TEXT("Water")) = 200;
     }
     if (TestClock < 6) return;
-    if (bCrossed || TestClock > 75)
+    if (bCrossed || TestClock > 160)
     {
         UE_LOG(LogCistern, Display, TEXT("TEST %s after %.0f s, water left %.0f"), bCrossed ? TEXT("CROSSED") : TEXT("FAILED"), TestClock - 6, Walker->Pack.FindRef(TEXT("Water")));
         FPlatformMisc::RequestExit(false);

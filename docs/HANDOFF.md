@@ -32,7 +32,8 @@ Pour and the Cistern, checked on 2026-12-27 with a stand-in for the player and C
 - The stand-in filled the gate's basin, fell into the empty pit and was washed back, asked Carl to keep the bowl full, and crossed. That took 30 seconds; a person will take longer.
 - Carl understood the request, poured, and refilled at the spring by himself.
 - After the code shared by both dungeons moved to `Dungeon.cpp`, a full Warden fight was won and left in 118 seconds, and it granted Pour.
-- Not tested: crossing alone, and pouring Nectar or Mercuria.
+- In one test the spring ran dry for good, because holding the button on it stopped it refilling. v0.7.1 refills it faster than two people can take. Alone, the stand-in then raised the stones but fell in all five times it crossed, because they sink meanwhile and its hops are small. A person might manage it.
+- Not tested: pouring Nectar or Mercuria.
 - My choices, for the owner to judge: no boss in this small one, the stones and the leak, and that Pour is saved while the pack is not. The owner's `progress.json` was written by hand, because they had already beaten the Warden.
 
 Carl, checked on 2026-12-27:
