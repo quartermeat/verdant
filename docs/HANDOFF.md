@@ -81,7 +81,8 @@ The Sluice, checked on 2026-12-28 (UTC) with a stand-in for the player:
 - With Carl's real model the stand-in came through three times, in 31 to 38 seconds. It knows the solution, so a person will take much longer. Asked in plain words, Carl plugged drains, poured, and went on to build the steps.
 - With Carl's mind off it came through in 52 seconds, but the test gave it one block for the side wall. A player alone without a spare solid has to unplug a drain, go down to the seam and start the filling again.
 - The other dungeons were run again, because all gates share changed code.
-- Not tested: a person playing it, and being washed off when the water is high.
+- The owner has come through it: the save of 2026-12-28 lists it as beaten.
+- Not tested: being washed off when the water is high.
 
 Carl, checked on 2026-12-27:
 
@@ -117,7 +118,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. The owner plays the Sluice. Then the other rooms of [DUNGEON-2.md](DUNGEON-2.md), which are not approved yet.
+3. The owner reads [DUNGEON-3.md](DUNGEON-3.md), a draft with the Drift as its boss and Lift as its reward. Building it is not approved yet, and nor are the other rooms of [DUNGEON-2.md](DUNGEON-2.md).
 4. Give the solids and gases a use.
 
 ## Other changes today
