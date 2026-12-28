@@ -1,14 +1,12 @@
 #include "Blocks.h"
-#include "Cistern.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "EngineUtils.h"
-#include "Garden.h"
+#include "Dungeon.h"
 #include "GameFramework/Character.h"
 #include "HallShapes.h"
 #include "PlanetWorld.h"
-#include "WardenHall.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogBlocks, Log, All);
 
@@ -69,6 +67,18 @@ void ABlocks::Remember()
 
 int32 ABlocks::KindOf(int32 Index) const { return Placed.IsValidIndex(Index) ? Planet->KindNamed(Placed[Index].Block.Kind) : INDEX_NONE; }
 
+bool ABlocks::Snap(const FVector& P, FIntVector& Cell) const
+{
+    for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) if (It->SnapBlock(P, Cell) && !Has(Cell)) return true;
+    return false;
+}
+
+void ABlocks::ClearIn(const ADungeon& Room, TMap<FString, float>& Pack)
+{
+    for (int32 I = Placed.Num() - 1; I >= 0; --I)
+        if (Room.Holds(Middle(Placed[I].Block.Cell))) { const FString Kind = Placed[I].Block.Kind; Pack.FindOrAdd(Kind) += Take(I, Cost); }
+}
+
 bool ABlocks::Taken(const FIntVector& Cell) const
 {
     return Placed.ContainsByPredicate([&](const FPlaced& P) { const FIntVector D = P.Block.Cell - Cell; return D.X == 0 && D.Y == 0 && FMath::Abs(D.Z) < Storey; });
@@ -109,11 +119,13 @@ FString ABlocks::SetIn(const FIntVector& Cell, TMap<FString, float>& Pack)
 {
     const FVector At = Middle(Cell);
     if (!Planet->CanSet()) return TEXT("the Husk holds that ability");
-    if (ADungeon::At(GetWorld(), At)) return TEXT("blocks don't hold in here");
+    bool bMeant = false;
+    for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) bMeant |= It->AllowsBlock(Cell);
+    if (!bMeant && ADungeon::At(GetWorld(), At)) return TEXT("blocks only hold on marked stone in here");
     if (Taken(Cell)) return TEXT("there is a block already");
     if (Placed.Num() >= Most) return TEXT("the world holds no more blocks. Mine some back first");
-    for (const FVector2D& G : {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace()})
-        if (FVector2D::Distance(G, FVector2D(At)) < 400) return TEXT("too close to a gate");
+    for (const FVector2D& G : ADungeon::AllGates())
+        if (!bMeant && FVector2D::Distance(G, FVector2D(At)) < 400) return TEXT("too close to a gate");
     for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
     {
         const UCapsuleComponent* C = It->GetCapsuleComponent();
@@ -135,7 +147,9 @@ FString ABlocks::SetAt(const FVector& Eye, const FVector& Aim, const ACharacter*
     FHitResult Hit;
     if (Trace(Eye, Eye + Aim * Planet->ToolReach(), Hit))
     {
-        if (Hit.GetActor() != this) return SetIn(OnGround(Hit.ImpactPoint.X, Hit.ImpactPoint.Y), Pack);
+        FIntVector Meant;
+        if (Snap(Hit.ImpactPoint, Meant)) return SetIn(Meant, Pack);
+        if (Hit.GetActor() != this) return ADungeon::At(GetWorld(), Hit.ImpactPoint) ? FString(TEXT("blocks only hold on marked stone in here")) : SetIn(OnGround(Hit.ImpactPoint.X, Hit.ImpactPoint.Y), Pack);
         // Against the face that was hit.
         const int32 On = Bodies.IndexOfByKey(Hit.GetComponent());
         if (On == INDEX_NONE) return TEXT("nothing to set it on");
@@ -155,7 +169,9 @@ FString ABlocks::SetAt(const FVector& Eye, const FVector& Aim, const ACharacter*
 
 TArray<FIntVector> ABlocks::Plan(const FString& Shape, const FVector& Feet, const FVector& Spot, float Yaw) const
 {
+    if (const ADungeon* Room = ADungeon::At(GetWorld(), Feet)) return Room->PlanBlocks(Shape, Spot);
     TArray<FIntVector> Cells;
+    if (FIntVector Meant; Shape == TEXT("block") && Snap(Spot, Meant)) return {Meant};
     const FIntVector On = Quarter(Yaw), Across(-On.Y, On.X, 0);
     const FIntVector Start = OnGround(Spot.X, Spot.Y);
     if (Shape == TEXT("steps"))

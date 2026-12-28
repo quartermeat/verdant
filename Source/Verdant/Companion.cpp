@@ -255,7 +255,7 @@ void ACompanion::Tick(float DeltaSeconds)
 bool ACompanion::InReach(int32 Id) const
 {
     if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation())) return Id >= Room->FirstId && Id < Room->EndId;
-    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id >= APlanetWorld::DungeonDeposits;
+    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id == APlanetWorld::SluiceBasin || Id >= APlanetWorld::DungeonDeposits;
 }
 
 void ACompanion::TickPour(float DeltaSeconds)
@@ -546,12 +546,11 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         In->TryGetStringField(TEXT("shape"), Shape);
         const ACharacter* Friend = UGameplayStatics::GetPlayerCharacter(this, 0);
         if (!Planet->CanSet()) return Refuse(TEXT("you can not set blocks yet: the Husk holds that ability"));
-        if (Room) return Refuse(TEXT("blocks do not hold in here, only outside"));
         if (!Friend) return Refuse(TEXT("your friend is not here"));
         // Built where the friend is pointing, facing the way they face.
         const FVector Eye = Friend->GetActorLocation() + FVector(0, 0, 72), Aim = Friend->GetControlRotation().Vector();
         ToSet = Planet->GetBlocks()->Plan(Shape, Friend->GetActorLocation() - FVector(0, 0, 90), Planet->GetBlocks()->Pointed(Eye, Aim, 1500), Aim.Rotation().Yaw);
-        if (ToSet.IsEmpty()) return Refuse(TEXT("there is no room for it there"));
+        if (ToSet.IsEmpty()) return Refuse(Room ? TEXT("no blocks hold in here, or every hole is plugged already") : TEXT("there is no room for it there"));
         Order = EOrder::Build; WasSet = 0; UntilSet = WaitedFor = 0; Goal = ABlocks::Middle(ToSet[0]);
         Doing = Shape == TEXT("steps") ? TEXT("building steps") : TEXT("building a ") + Shape;
     }

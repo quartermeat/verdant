@@ -1,6 +1,10 @@
 #include "Dungeon.h"
 #include "Camera/PlayerCameraManager.h"
+#include "Cistern.h"
 #include "Companion.h"
+#include "Garden.h"
+#include "Sluice.h"
+#include "WardenHall.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -38,6 +42,8 @@ ADungeon* ADungeon::At(const UWorld* World, const FVector& P)
     for (TActorIterator<ADungeon> It(World); It; ++It) if (It->Holds(P)) return *It;
     return nullptr;
 }
+
+TArray<FVector2D> ADungeon::AllGates() { return {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace(), ASluice::GatePlace()}; }
 
 bool ADungeon::FindPeople()
 {
@@ -128,6 +134,7 @@ bool ADungeon::TickGate(const TCHAR* Hint)
     FDeposit& Basin = Planet->DepositsForDungeon()[GateId];
     Basin.bLocked = !Planet->CanPour();
     Basin.Kind = Planet->KindNamed(Basin.Wants.IsEmpty() ? TEXT("Water") : *Basin.Wants);
+    if (!bOpen) Basin.Left = FMath::Max(0.f, Basin.Left - GateLeak() * GetWorld()->GetDeltaSeconds());
     const float Full = Basin.Left / Basin.Full;
     HallShapes::Fill(GateWater, BasinAt, Full);
     if (!bOpen && Full >= 1) { bOpen = true; Planet->Progress.Gates.Add(GateKey); Announce(TEXT("The basin is full. The gate wakes!")); }

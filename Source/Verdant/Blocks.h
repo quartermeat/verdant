@@ -37,6 +37,9 @@ public:
     float Take(int32 Index, float Bite);
     float Left(int32 Index) const { return Placed.IsValidIndex(Index) ? Placed[Index].Left / Cost : 0; }
     int32 KindOf(int32 Index) const;
+    bool Has(const FIntVector& Cell) const { return Placed.ContainsByPredicate([&](const FPlaced& P) { return P.Block.Cell == Cell; }); }
+    /** Takes every block out of this dungeon, back into a pack. */
+    void ClearIn(const class ADungeon& Room, TMap<FString, float>& Pack);
     int32 Num() const { return Placed.Num(); }
     static FVector Middle(const FIntVector& Cell) { return FVector(Cell.X * Side, Cell.Y * Side, Cell.Z * Up); }
 
@@ -44,6 +47,8 @@ private:
     struct FPlaced { FBlock Block; float Left = Cost; };
     void Show(const FBlock& Block);
     void Remember();
+    /** The cell some dungeon means for a block at this spot. */
+    bool Snap(const FVector& P, FIntVector& Cell) const;
     bool Taken(const FIntVector& Cell) const;
     FIntVector OnGround(float X, float Y) const;
     bool Trace(const FVector& From, const FVector& To, FHitResult& Hit) const;

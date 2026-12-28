@@ -58,7 +58,11 @@ namespace
         return Sum;
     }
     // Nothing grows in front of the dungeon.
-    bool NearGate(float X, float Y) { return FVector2D::Distance(FVector2D(X, Y), AWardenHall::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), ACistern::GatePlace()) < 750 || FVector2D::Distance(FVector2D(X, Y), AGarden::GatePlace()) < 750; }
+    bool NearGate(float X, float Y)
+    {
+        for (const FVector2D& G : ADungeon::AllGates()) if (FVector2D::Distance(FVector2D(X, Y), G) < 750) return true;
+        return false;
+    }
     FString ConfigPath() { return FPaths::ProjectDir() / TEXT("World/planet.json"); }
 }
 

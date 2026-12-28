@@ -75,9 +75,26 @@ When the Husk blooms it gives you and Carl **Set**: put down 20 of a solid as a 
 - Blocks line up on one grid. Aim at the ground or at another block. Standing on a block and aiming out over a drop, you set the next one onward, so a bridge grows as you walk.
 - Mine a block to take it back in full. Holding the left button to walk never eats the blocks you walk up to.
 - Ask Carl for steps, a wall, a bridge or a single block. He builds where you are pointing, from his own pack.
-- Blocks stay between sessions, up to 600 of them. They hold only outside, and not right in front of a gate.
+- Blocks stay between sessions, up to 600 of them. They hold outside, though not right in front of a gate, and on the marked stone of the Sluice.
 
 `-SetTest` sets, takes back, asks Carl for steps and a bridge, and climbs. The code is `Source/Verdant/Blocks.cpp`.
+
+## The Sluice
+
+![The raft afloat in the filled pit](docs/sluice.png)
+
+A short place that needs Set and Pour together. Its gate stands in the ring beside the Dry Garden's, and its basin leaks onto a marked square. "Stone holds the water. Water lifts what stone cannot."
+
+<details><summary>The solution</summary>
+
+1. Set a block on the marked square to stop the leak, then fill the basin with water.
+2. Inside, plug the three drains in the pit floor. The amber seam gives solids if you have none. Climb out by the stone in the corner.
+3. Pour water into the inlet. It stops halfway, at a hole high in the side wall. Plug that too.
+4. The raft rises. Jump across on it, then build up from the marked floor to the green door.
+
+</details>
+
+Ask Carl to plug the hole you point at, to pour, or to build the steps. Your blocks come back to your pack when you next go in, and the puzzle starts over. There is no boss and no new skill here. `-SluiceTest` plays your part. The code is `Source/Verdant/Sluice.cpp`.
 
 ## The save, and the quiet screen
 

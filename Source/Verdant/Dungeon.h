@@ -29,6 +29,14 @@ public:
     virtual int32 SpringFor(int32 Basin) const { return INDEX_NONE; }
     /** Where Carl should pour next, by reflex. INDEX_NONE when there is nothing left to fill. */
     virtual int32 NextPour(int32 Current) const { return Current; }
+    /** Pulls a spot someone points at onto the block cell meant for it, such as a hole to plug. False when this place has none there. */
+    virtual bool SnapBlock(const FVector& P, FIntVector& Cell) const { return false; }
+    /** Whether a block holds in this cell. Dungeons take none unless they are made for them. */
+    virtual bool AllowsBlock(const FIntVector& Cell) const { return false; }
+    /** The cells Carl should fill in here when asked to build. */
+    virtual TArray<FIntVector> PlanBlocks(const FString& Shape, const FVector& Spot) const { return {}; }
+    /** Where every gate of the ring stands. */
+    static TArray<FVector2D> AllGates();
     /** What Carl senses in here. */
     virtual TSharedRef<FJsonObject> Describe() const { return MakeShared<FJsonObject>(); }
 
@@ -47,6 +55,9 @@ protected:
     /** True when the player walks in. Says Hint when they come near while it is sealed. */
     bool TickGate(const TCHAR* Hint);
     bool IsOpen() const { return bOpen; }
+    FVector BasinPlace() const { return BasinAt; }
+    /** How fast a broken gate basin loses what is poured in. */
+    virtual float GateLeak() const { return 0; }
     /** Finds the player and Carl. False until the player is here. */
     bool FindPeople();
     UStaticMeshComponent* Part(const struct FShape& Shape, const TCHAR* Material, USceneComponent* Parent);
