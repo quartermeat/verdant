@@ -24,19 +24,46 @@ DEFINE_LOG_CATEGORY_STATIC(LogInputs, Log, All);
 extern "C" const bool* SDL_GetKeyboardState(int* Count);
 extern "C" uint32 SDL_GetMouseState(float* X, float* Y);
 extern "C" int SDL_GetScancodeFromKey(uint32 Key, uint16* Modifiers);
+#include <fcntl.h>
+#include <glob.h>
+#include <linux/input.h>
+#include <sys/ioctl.h>
 #endif
 
 namespace
 {
-    struct FHeld { FKey Key; uint32 Letter; int32 Scancode; uint32 Button; };
+    struct FHeld { FKey Key; uint32 Letter; int32 Scancode; uint32 Button; int32 Kernel = 0; };
     const TArray<FHeld>& Watched()
     {
         static const TArray<FHeld> Keys = {
-            {EKeys::W, 'w'}, {EKeys::A, 'a'}, {EKeys::S, 's'}, {EKeys::D, 'd'}, {EKeys::F, 'f'}, {EKeys::SpaceBar, ' '},
+            {EKeys::W, 'w', 0, 0, 17}, {EKeys::A, 'a', 0, 0, 30}, {EKeys::S, 's', 0, 0, 31}, {EKeys::D, 'd', 0, 0, 32}, {EKeys::F, 'f'}, {EKeys::SpaceBar, ' ', 0, 0, 57},
             {EKeys::Right, 0, 79}, {EKeys::Left, 0, 80}, {EKeys::Down, 0, 81}, {EKeys::Up, 0, 82},
             {EKeys::LeftMouseButton, 0, 0, 1}, {EKeys::RightMouseButton, 0, 0, 4}};
         return Keys;
     }
+
+#if PLATFORM_LINUX
+    /** Whether the keyboard itself reports this key down. Only ever asked about the movement keys. */
+    bool KeyboardSays(int32 Code)
+    {
+        static const TArray<int> Boards = []
+        {
+            TArray<int> Open;
+            glob_t Found;
+            if (glob("/dev/input/by-id/*-event-kbd", 0, nullptr, &Found) == 0)
+                for (size_t I = 0; I < Found.gl_pathc; ++I) if (const int F = open(Found.gl_pathv[I], O_RDONLY | O_NONBLOCK | O_CLOEXEC); F >= 0) Open.Add(F);
+            globfree(&Found);
+            UE_LOG(LogInputs, Display, TEXT("Checking movement keys against %d keyboards"), Open.Num());
+            return Open;
+        }();
+        for (const int F : Boards)
+        {
+            uint8 Bits[KEY_MAX / 8 + 1] = {};
+            if (ioctl(F, EVIOCGKEY(sizeof(Bits)), Bits) >= 0 && (Bits[Code / 8] >> (Code % 8) & 1)) return true;
+        }
+        return false;
+    }
+#endif
 }
 
 AWanderer::AWanderer()
@@ -127,16 +154,23 @@ void AWanderer::Tick(float DeltaSeconds)
     UseTool(PC, DeltaSeconds);
 
     const auto Down = [PC](const FKey& A, const FKey& B) { return PC->IsInputKeyDown(A) || PC->IsInputKeyDown(B) ? 1.f : 0.f; };
-    const float Forward = FMath::Clamp(Down(EKeys::W, EKeys::Up) - Down(EKeys::S, EKeys::Down) + (PC->IsInputKeyDown(EKeys::LeftMouseButton) && !Target.IsValid() && !bPressMined ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
-    const float Right = FMath::Clamp(Down(EKeys::D, EKeys::Right) - Down(EKeys::A, EKeys::Left) + Stick(EKeys::Gamepad_LeftX), -1.f, 1.f);
+    // Of two opposite keys the newest wins, so a key that sticks can always be overruled.
+    const auto Newest = [PC](float Plus, float Minus, bool bPlus, bool bMinus, float& Last) { if (bPlus) Last = 1; if (bMinus) Last = -1; return Plus > 0 && Minus > 0 ? Last : Plus - Minus; };
+    const auto Hit = [PC](const FKey& A, const FKey& B) { return PC->WasInputKeyJustPressed(A) || PC->WasInputKeyJustPressed(B); };
+    const float Ahead = Newest(Down(EKeys::W, EKeys::Up), Down(EKeys::S, EKeys::Down), Hit(EKeys::W, EKeys::Up), Hit(EKeys::S, EKeys::Down), LastAhead);
+    const float Aside = Newest(Down(EKeys::D, EKeys::Right), Down(EKeys::A, EKeys::Left), Hit(EKeys::D, EKeys::Right), Hit(EKeys::A, EKeys::Left), LastAside);
+    const float Forward = FMath::Clamp(Ahead + (PC->IsInputKeyDown(EKeys::LeftMouseButton) && !Target.IsValid() && !bPressMined ? 1.f : 0.f) + Stick(EKeys::Gamepad_LeftY), -1.f, 1.f);
+    const float Right = FMath::Clamp(Aside + Stick(EKeys::Gamepad_LeftX), -1.f, 1.f);
     const FRotator Heading(0, Look.Yaw, 0);
     AddMovementInput(Heading.Vector(), Forward);
     AddMovementInput(FRotationMatrix(Heading).GetUnitAxis(EAxis::Y), Right);
 
     LogMovement(PC, Forward, Right, DeltaSeconds);
 
-    const bool bJumpHeld = PC->IsInputKeyDown(EKeys::SpaceBar) || PC->IsInputKeyDown(EKeys::RightMouseButton) || PC->IsInputKeyDown(EKeys::Gamepad_FaceButton_Bottom);
-    if (bJumpHeld) Jump(); else StopJumping();
+    // One press is one jump, however long it is held. A press just before landing still counts.
+    JumpWanted -= DeltaSeconds;
+    if (Hit(EKeys::SpaceBar, EKeys::RightMouseButton) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) JumpWanted = 0.15f;
+    if (JumpWanted > 0 && GetCharacterMovement()->IsMovingOnGround()) { Jump(); JumpWanted = 0; UE_LOG(LogInputs, Display, TEXT("Jump")); } else StopJumping();
 
     // A slight footfall sway, scaled by actual ground speed.
     const float Speed = GetCharacterMovement()->IsMovingOnGround() ? GetVelocity().Size2D() : 0;
@@ -153,7 +187,9 @@ void AWanderer::DropStuckKeys(APlayerController* PC, float DeltaSeconds)
     FString Stuck;
     for (const FHeld& H : Watched())
     {
-        if (!PC->IsInputKeyDown(H.Key)) continue;
+        if (!PC->IsInputKeyDown(H.Key)) { FromBoard.Remove(H.Key); continue; }
+        // Keys that never came from a keyboard, such as a remote desktop's, are left alone.
+        if (H.Kernel) { if (KeyboardSays(H.Kernel)) FromBoard.Add(H.Key); else if (FromBoard.Contains(H.Key)) { Stuck += H.Key.ToString() + TEXT("(keyboard says up) "); continue; } }
         const int32 Code = H.Letter ? SDL_GetScancodeFromKey(H.Letter, nullptr) : H.Scancode;
         if (H.Button ? (Buttons & H.Button) == 0 : Code > 0 && !Keys[Code]) Stuck += H.Key.ToString() + TEXT(" ");
     }

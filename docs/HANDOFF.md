@@ -53,6 +53,13 @@ Set, checked on 2026-12-27:
 - Not tested: walls, bridges over a real gap, and what many blocks do to the frame rate.
 - A block half mined when the game closes comes back whole.
 
+Movement keys, 2026-12-28 (UTC):
+
+- On v0.11.0 the owner reported bad movement twice. The log shows D held for 10 s while A was tapped again and again, then A and W the same way, and Space held for 16 s, which bounced the player. SDL agreed the keys were down, so the older guard could not see it.
+- Not known: whether the keyboard itself fails (its E key is dead) or the releases get lost on the way.
+- v0.11.1 limits the harm: one press is one jump, the newest of two opposite keys wins, and a movement key the keyboard reports as up is let go. A `keyboard says up` line in the log means releases got lost; a long hold without one points at the keyboard.
+- With xdotool on a private desktop the first two work, and keys that no keyboard sent are left alone. Dropping a key that the keyboard reports as up has not been seen to happen.
+
 The Sluice, checked on 2026-12-28 (UTC) with a stand-in for the player:
 
 - The owner asked for a small dungeon that needs Set, with some Pour in it.

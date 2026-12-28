@@ -49,5 +49,8 @@ private:
     /** Logs each change in what is moving the player, and any movement nothing asked for. */
     void LogMovement(class APlayerController* PC, float Forward, float Right, float DeltaSeconds);
     float StuckFor = 0, LooseFor = 0;
+    /** Movement keys the keyboard itself was seen holding down. */
+    TSet<FKey> FromBoard;
+    float LastAhead = 1, LastAside = 1, JumpWanted = 0;
     FString Movers;
 };
