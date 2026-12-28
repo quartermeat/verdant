@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -25,7 +25,6 @@ The Warden, checked on 2026-12-27 with a stand-in for the player and Carl's real
 - The owner and Carl beat the Warden on 2026-12-27, about two and a half minutes after its first wind-up in the log, then found no way out: the ledge can't be climbed. v0.4.2 opens a green door at its foot on victory; `-FightExit` walked out through it.
 - The owner reported short kneels: 8 and 2 seconds, because it rose when the first pool refilled. Since v0.4.4 every kneel lasts 20 seconds.
 - On v0.6.1 the owner and Carl beat it again and left by the green door. "It was beautiful."
-- There is no sound anywhere in the game.
 
 Pour and the Cistern, checked on 2026-12-27 with a stand-in for the player and Carl's real model:
 
@@ -69,6 +68,14 @@ The Windward and Lift, checked on 2026-12-28 (UTC) with a stand-in for the playe
 - Not tested: the R key, side button and gamepad by hand, two people on one floating block, and lifting while the wind blows.
 - My choices, for the owner to judge: a high door instead of a shaft, 14 seconds of flight between towers, and a bowl that empties when the Drift leaves.
 - A trap found before release: test flags are matched anywhere in the command line without regard to case, so `-Wind` also matched `-windowed` and would have switched off the player's save. The flag is `-WindTest`, and after the relaunch the save loaded whole and was written again.
+
+The soundtrack, checked on 2026-12-28 (UTC). The owner asked by voice for "a redundant soundtrack", taken to mean an ambient one:
+
+- Nobody has judged it by ear yet. Measured: every tune sits between -21 and -25 LUFS, peaks below -8 dBFS, has its notes in tune, and costs under 2% of one core. A recording of the running game's own output came to -24 LUFS.
+- Carl's real model turned it down, off and back to normal when asked in plain words, and kept mining. The level was saved.
+- It changed tune when the owner walked into the Sluice and out again, and the planet's song came in when a test made the Husk bloom.
+- Not tested: that it drops while the owner talks, and how the change to a boss's tense music feels.
+- There are still no sound effects.
 
 v0.11.3, 2026-12-28 (UTC): the runaway walking was IBus.
 

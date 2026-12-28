@@ -405,6 +405,8 @@ void AWardenHall::Pose(float DeltaSeconds)
     HeartLamp->SetIntensity((State == EMood::Winding ? 45 : 9) * Life);
 }
 
+float AWardenHall::Tension() const { return IsBeaten() || !Player || !InArena(Player->GetActorLocation()) ? 0 : State == EMood::Kneeling ? 1 : 0.75f; }
+
 TSharedRef<FJsonObject> AWardenHall::Describe() const
 {
     const TArray<FDeposit>& All = Planet->AllDeposits();

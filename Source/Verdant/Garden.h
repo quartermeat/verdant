@@ -22,6 +22,8 @@ public:
     virtual int32 SpringFor(int32 Basin) const override;
     virtual int32 NextPour(int32 Current) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
+    virtual int32 Tune() const override { return State == EMood::Bloomed ? 0 : 3; }
+    virtual float Tension() const override { return State == EMood::Open ? 1 : State == EMood::Awake ? 0.75f : 0; }
 
 private:
     enum class EMood : uint8 { Asleep, Awake, Open, Bloomed };

@@ -27,6 +27,7 @@ public:
     virtual bool AllowsBlock(const FIntVector& Cell) const override;
     virtual TArray<FIntVector> PlanBlocks(const FString& Shape, const FVector& Spot) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
+    virtual int32 Tune() const override { return 2; }
 
 protected:
     virtual float GateLeak() const override;

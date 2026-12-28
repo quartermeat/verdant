@@ -22,6 +22,7 @@ public:
     virtual FVector Reachable(const FVector& P) const override;
     virtual int32 SpringFor(int32 Basin) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
+    virtual int32 Tune() const override { return 2; }
 
 private:
     void Reset();

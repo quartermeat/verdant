@@ -31,6 +31,8 @@ public:
     virtual bool WantsDecoy() const override { return bAwake && !bLanded; }
     virtual FVector DecoySpot() const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
+    virtual int32 Tune() const override { return bLanded ? 0 : 4; }
+    virtual float Tension() const override { return !bAwake || bLanded ? 0 : 0.7f + 0.1f * Held(); }
 
 private:
     void Reset();

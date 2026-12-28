@@ -42,6 +42,9 @@ public:
     /** Whether something in here can be drawn away from the player, and where Carl should stand to do it. */
     virtual bool WantsDecoy() const { return false; }
     virtual FVector DecoySpot() const { return FVector::ZeroVector; }
+    /** What the soundtrack plays in here (FScore::ETune), and how tense it is, from 0 to 1. Once its boss is at peace, the planet's own song comes in. */
+    virtual int32 Tune() const { return 0; }
+    virtual float Tension() const { return 0; }
     /** Where every gate of the ring stands. */
     static TArray<FVector2D> AllGates();
     /** What Carl senses in here. */

@@ -15,6 +15,9 @@ public:
     /** True while the chat box is open or the mouse is free, when input must not move the player. */
     bool IsTyping() const { return Panel.IsValid() || Veil.IsValid(); }
 
+    /** The player is talking into the microphone. */
+    bool IsListening() const { return bListening || bTalking; }
+
 private:
     class ACompanion* GetCarl() const;
     void OpenChat(bool bVoice);

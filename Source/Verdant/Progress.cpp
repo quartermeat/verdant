@@ -45,7 +45,7 @@ void FProgress::Load()
     const TCHAR* Line = FCommandLine::Get();
     if (!FParse::Value(Line, TEXT("-SaveFile="), Path))
     {
-        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-WindTest"), TEXT("-LiftTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-WindTest"), TEXT("-LiftTest"), TEXT("-MusicTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
         Path = FPaths::ProjectSavedDir() / TEXT("progress.json");
     }
     FString Text;
@@ -66,6 +66,7 @@ void FProgress::Load()
     ReadAmounts(*O, TEXT("pack"), Pack);
     ReadAmounts(*O, TEXT("carl_pack"), CarlPack);
     ReadList(*O, TEXT("learned"), Learned);
+    O->TryGetNumberField(TEXT("music"), Music);
     const TArray<TSharedPtr<FJsonValue>>* Stones;
     if (O->TryGetArrayField(TEXT("blocks"), Stones))
         for (const TSharedPtr<FJsonValue>& Stone : *Stones)
@@ -88,6 +89,7 @@ void FProgress::Save()
     O->SetArrayField(TEXT("open_gates"), List(Gates));
     O->SetArrayField(TEXT("beaten"), List(Beaten));
     O->SetArrayField(TEXT("learned"), List(Learned));
+    O->SetNumberField(TEXT("music"), Music);
     TArray<TSharedPtr<FJsonValue>> Stones;
     for (const FBlock& B : Blocks)
     {

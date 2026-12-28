@@ -14,6 +14,7 @@
 #include "HttpServerResponse.h"
 #include "IHttpRouter.h"
 #include "Kismet/GameplayStatics.h"
+#include "Music.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Parse.h"
@@ -440,6 +441,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     O->SetBoolField(TEXT("can_pour"), Planet->CanPour());
     O->SetBoolField(TEXT("can_set"), Planet->CanSet());
     O->SetBoolField(TEXT("can_lift"), Planet->CanLift());
+    O->SetStringField(TEXT("music"), AMusic::Levels()[FMath::Clamp(Planet->Progress.Music, 0, 3)]);
     O->SetNumberField(TEXT("blocks_standing"), Planet->GetBlocks() ? Planet->GetBlocks()->Num() : 0);
     // Basins are listed apart, so a nearer pool never hides one.
     for (int32 I = 0; I < All.Num(); ++I)
@@ -529,8 +531,15 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     FString Action, Say, Toward;
     In->TryGetStringField(TEXT("action"), Action);
     In->TryGetStringField(TEXT("say"), Say);
-    if (Action == TEXT("reply"))
+    if (Action == TEXT("reply") || Action == TEXT("music"))
     {
+        if (FString Level; Action == TEXT("music"))
+        {
+            In->TryGetStringField(TEXT("level"), Level);
+            const int32 Index = AMusic::Levels().IndexOfByKey(Level);
+            if (Index == INDEX_NONE) return Refuse(TEXT("the music level is off, quiet, normal or loud"));
+            Planet->Progress.Music = Index;
+        }
         // Talking leaves the current order running.
         AddLine(FChatLine::Carl, Say);
         Out->SetBoolField(TEXT("ok"), true);

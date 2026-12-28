@@ -26,6 +26,8 @@ public:
     virtual bool Holds(const FVector& P) const override { return Contains(P); }
     virtual FVector Clamp(const FVector& P) const override { return ClampInside(P); }
     virtual TSharedRef<FJsonObject> Describe() const override;
+    virtual int32 Tune() const override { return IsBeaten() ? 0 : 1; }
+    virtual float Tension() const override;
 
     /** For the HUD. */
     FString Mood() const;
