@@ -60,6 +60,15 @@ Movement keys, 2026-12-28 (UTC):
 - v0.11.1 limits the harm: one press is one jump, the newest of two opposite keys wins, and a movement key the keyboard reports as up is let go. A `keyboard says up` line in the log means releases got lost; a long hold without one points at the keyboard.
 - With xdotool on a private desktop the first two work, and keys that no keyboard sent are left alone. Dropping a key that the keyboard reports as up has not been seen to happen.
 
+v0.11.3, 2026-12-28 (UTC): the runaway walking was IBus.
+
+- On v0.11.2 the owner ran away again. The keyboard's own state, recorded beside the game's log, showed an S the game missed and, 9 seconds later, an S press the game saw while nobody was pressing it. The owner had said early on that keystrokes seemed to queue up.
+- Every key went through IBus, the desktop's input method. `make run` now starts the game with `XMODIFIERS=@im=none SDL_IM_MODULE=none`, for the game only.
+- Proof on two private desktops, 32 seconds of random W A S D each, both running IBus: with it, 131 phantom key events, and W and A still held at the end; without it, no phantoms and nothing held. Slow frames still delayed or merged 42 of 282 key events in that run.
+- Older tests never showed this because their private desktops had no IBus.
+- Those two test windows filled the graphics card, and Voxtype crashed while the owner was talking to Carl. Don't run tests with a picture while the owner plays; `-nullrhi` tests are fine.
+- Text that needs an input method can't be typed into the chat box now.
+
 v0.11.2, 2026-12-28 (UTC):
 
 - The owner and Carl got stuck at the Sluice's gate: the leak was invisible, the hint read as "pour", and Carl poured four times, timing out each time. Now the leak shows, a block aimed at the basin itself also lands on the square, and Carl is told that the basin is broken. Asked in the owner's words, he set the block and opened the gate in 21 seconds.
