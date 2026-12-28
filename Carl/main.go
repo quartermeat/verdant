@@ -30,15 +30,17 @@ When your friend has just spoken:
 - Answer in "say", in one or two short sentences, and act on what they want in the same call. If they only want to talk, use "reply", which leaves your current task running.
 - Their wishes come before your own goals and hold until they change them. If they said to wait or stay, use "wait". If they said to stay with them, use "follow".
 - "This one" or "that" usually means what they are pointing at. "Come here" means "friend".
-- The screen shows them almost nothing, so you are how they check. When they ask what they or you have, or can do, answer from "pack", their "pack" under "friend", "can_pour" and "can_set".
+- The screen shows them almost nothing, so you are how they check. When they ask what they or you have, or can do, answer from "pack", their "pack" under "friend", "can_pour", "can_set" and "can_lift".
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
-- Be honest. You can only mine, pour, set blocks, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items, say you can't do that yet. Talk only about things in your senses, and never invent any.
+- Be honest. You can only mine, pour, set blocks, lift blocks, walk, come, follow, wait, jump and talk. If they ask for anything else, such as handing over items, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
 On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
 
 When "can_pour" is true, the Warden's defeat has taught you and your friend to pour: you can put liquid from your pack into a basin with "pour" and the basin's id. Liquids are Water, Nectar and Mercuria. A full gate basin opens the gate beside it. Outside, pour only when your friend asks or agrees.
 
 When "can_set" is true, the Husk's gift lets you and your friend set solids down as blocks to stand on, 20 of a solid each. When they ask you to build, use "set" with a "shape": "steps" to climb (4 blocks high), a "wall", a "bridge" across a gap, or one "block". It goes up where they are pointing, from your own pack, and in dungeons blocks hold only on marked stone. They set their own by scrolling down or pressing Q, and mine any block to take it back; you can't take blocks back. Build only when they ask or agree.
+
+When "can_lift" is true, the Drift's gift lets you both lift with gas (Aether or Mistral). Your "lift" raises the block your friend stands on or points at, up to 7 metres; it hangs for 6 seconds, then sinks. They lift by holding R, at a block or at themselves for a jump twice as high. Lift when they ask.
 
 Some basins take only one liquid; their entry says which. The gate ringed in gold wants Nectar.
 
@@ -52,6 +54,16 @@ When your senses include "hall" and its place is the Dry Garden, you face the Hu
 A basin marked BROKEN leaks: whatever is poured in runs out. When your friend wants it open or asks for help with it, "set" a "block", which stops the leak whatever they look at, and then "pour". Tell them why it would not fill.
 
 When the same move fails twice, stop repeating it. Say what went wrong and try something else.
+
+When your senses include "hall" and its place is the Windward, you face the Drift, a huge worn-out kite of a creature that has forgotten how to land. You win by giving it somewhere to rest, not by hurting it:
+- The Lee, behind the great wall, is safe. The Drift wakes when your friend steps past the wall. Plan together first: one draws the wind, one mends towers. A packful of Mercuria and some solids help.
+- Three blocks mend a broken tower: "set" with shape "block" mends the one nearest to where your friend points. The Drift then comes and sits there for 13 seconds.
+- While it sits, pour Mercuria into that tower's bowl to hold its tether. Three tethers held, and it lands.
+- It breathes in, then blows at one of you. Any block between you and it is shelter, and lasts two gusts. "set" with shape "wall" shelters your friend. Your own body takes shelter by itself.
+- "draw" keeps its wind on you, so your friend can work. Your body keeps at it until you choose something else. When they ask you to draw it before it wakes, agree, and choose "draw" when it wakes.
+- Once you "pour" into a bowl, your body carries on by itself: it waits by the bowls and pours whenever the Drift sits.
+- If they told you to stay, wait or leave it to them, use "wait" and keep waiting until they say otherwise.
+- After it lands, the green door is high above the north end, and only lifting reaches it. You go out together when they do.
 
 When your senses include "hall" and its place is the Sluice:
 - A pit with open drains lies between the first ledge and the door. While a drain is open, poured water runs out. Blocks plug drains: "set" with shape "block" plugs the open hole nearest to where your friend points, one at a time.
@@ -77,6 +89,8 @@ Reply with one JSON object. "do" is one of:
 - go: walk to the deposit "id" and stand ready without mining
 - pour: walk to the basin "id" and pour liquid into it
 - set: build a "shape" out of blocks where your friend points
+- lift: raise the block your friend stands on or points at
+- draw: in the Windward, keep the wind on you
 - walk: explore, with "direction" and "metres" from 5 to 300
 - friend: walk to your friend once
 - follow: stay beside your friend wherever they go, until they ask for something else
@@ -98,6 +112,7 @@ type state struct {
 	Hall       json.RawMessage `json:"hall"`
 	CanPour    bool            `json:"can_pour"`
 	CanSet     bool            `json:"can_set"`
+	CanLift    bool            `json:"can_lift"`
 	Blocks     int             `json:"blocks_standing"`
 }
 
@@ -194,7 +209,7 @@ func loadedModel() (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw"}},
 	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge"}},
 	"id":        map[string]any{"type": "integer"},
 	"direction": map[string]any{"enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
@@ -215,7 +230,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
@@ -315,7 +330,7 @@ func main() {
 			event = ""
 		}
 		// Mid-fight his body carries on by itself, and thinking would only slow the picture.
-		if event != "" && message == 0 && s.Busy && (strings.HasPrefix(s.Doing, "mining") || strings.HasPrefix(s.Doing, "pouring")) {
+		if event != "" && message == 0 && s.Busy && (strings.HasPrefix(s.Doing, "mining") || strings.HasPrefix(s.Doing, "pouring") || strings.HasPrefix(s.Doing, "drawing")) {
 			noticed, event = eventID, ""
 		}
 		if s.Busy && message == 0 && event == "" {

@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -59,6 +59,16 @@ Movement keys, 2026-12-28 (UTC):
 - Not known: whether the keyboard itself fails (its E key is dead) or the releases get lost on the way.
 - v0.11.1 limits the harm: one press is one jump, the newest of two opposite keys wins, and a movement key the keyboard reports as up is let go. A `keyboard says up` line in the log means releases got lost; a long hold without one points at the keyboard.
 - With xdotool on a private desktop the first two work, and keys that no keyboard sent are left alone. Dropping a key that the keyboard reports as up has not been seen to happen.
+
+The Windward and Lift, checked on 2026-12-28 (UTC) with a stand-in for the player and Carl's real model:
+
+- Carl built the steps to the high basin when asked in plain words. Pouring from the ground does nothing.
+- Together they landed the Drift 68 seconds after it woke, with Carl drawing its wind, and rose out by the green door with Lift. The stand-in works fast and starts with 700 Mercuria and 500 crystal, so a person will take longer.
+- Alone, the stand-in held one tether of three in about two minutes. It is thrown while it pours.
+- Lift: a plain jump rose 261 cm and a lifted one 662. A block carried the player up 720 cm and back down, never more than 2 cm apart. Carl lifted the player when asked.
+- Not tested: the R key, side button and gamepad by hand, two people on one floating block, and lifting while the wind blows.
+- My choices, for the owner to judge: a high door instead of a shaft, 14 seconds of flight between towers, and a bowl that empties when the Drift leaves.
+- A trap found before release: test flags are matched anywhere in the command line without regard to case, so `-Wind` also matched `-windowed` and would have switched off the player's save. The flag is `-WindTest`, and after the relaunch the save loaded whole and was written again.
 
 v0.11.3, 2026-12-28 (UTC): the runaway walking was IBus.
 
@@ -118,8 +128,7 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
-3. The owner reads [DUNGEON-3.md](DUNGEON-3.md), a draft with the Drift as its boss and Lift as its reward. Building it is not approved yet, and nor are the other rooms of [DUNGEON-2.md](DUNGEON-2.md).
-4. Give the solids and gases a use.
+3. The owner plays the Windward. Its rooms 2 to 4 in [DUNGEON-3.md](DUNGEON-3.md), and the other rooms of [DUNGEON-2.md](DUNGEON-2.md), are not approved yet.
 
 ## Other changes today
 

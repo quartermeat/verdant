@@ -347,6 +347,9 @@ void AVerdantHUD::DrawHUD()
     else if (Planet->CanSet() && !Planet->Progress.Learned.Contains(TEXT("set")) && !ADungeon::At(GetWorld(), Walker->GetActorLocation()))
         Middle(TEXT("Scroll down, or press Q, to set a solid as a block."), Canvas->ClipY - 40 * Unit, Unit, FLinearColor(1, 0.85f, 0.6f));
 
+    else if (Planet->CanLift() && !Planet->Progress.Learned.Contains(TEXT("lift")))
+        Middle(TEXT("Hold R to lift the block you aim at or stand on, or else yourself."), Canvas->ClipY - 40 * Unit, Unit, FLinearColor(1, 0.85f, 0.6f));
+
     if (const AWardenHall* Hall = Cast<AWardenHall>(UGameplayStatics::GetActorOfClass(this, AWardenHall::StaticClass())); Hall && Hall->bInside)
     {
         const TArray<FDeposit>& All = Planet->AllDeposits();

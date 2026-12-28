@@ -128,6 +128,8 @@ void AWanderer::Tick(float DeltaSeconds)
 
     static const bool bSetTest = FParse::Param(FCommandLine::Get(), TEXT("SetTest"));
     if (bSetTest) { TestSet(PC, DeltaSeconds); if (!IsValid(PC)) return; }
+    static const bool bLiftTest = FParse::Param(FCommandLine::Get(), TEXT("LiftTest"));
+    if (bLiftTest) TestLift(PC, DeltaSeconds);
     DropStuckKeys(PC, DeltaSeconds);
 
     if (const AVerdantHUD* HUD = PC->GetHUD<AVerdantHUD>(); HUD && HUD->IsTyping()) { bMining = false; Beam->SetVisibility(false); StopJumping(); return; }
@@ -171,6 +173,18 @@ void AWanderer::Tick(float DeltaSeconds)
     JumpWanted -= DeltaSeconds;
     if (Hit(EKeys::SpaceBar, EKeys::RightMouseButton) || PC->WasInputKeyJustPressed(EKeys::Gamepad_FaceButton_Bottom)) JumpWanted = 0.15f;
     if (JumpWanted > 0 && GetCharacterMovement()->IsMovingOnGround()) { Jump(); JumpWanted = 0; UE_LOG(LogInputs, Display, TEXT("Jump")); } else StopJumping();
+
+    // R lifts. So does holding the jump button on through the air.
+    if (Planet && Planet->CanLift())
+    {
+        const auto Holds = [PC](std::initializer_list<FKey> Keys) { for (const FKey& K : Keys) if (PC->IsInputKeyDown(K)) return true; return false; };
+        const bool bPuff = Holds({EKeys::R, EKeys::ThumbMouseButton, EKeys::Gamepad_LeftShoulder}), bJump = Holds({EKeys::SpaceBar, EKeys::RightMouseButton, EKeys::Gamepad_FaceButton_Bottom});
+        JumpHeld = bJump ? JumpHeld + DeltaSeconds : 0;
+        const bool bGround = GetCharacterMovement()->IsMovingOnGround();
+        if (bPuff) Puff(DeltaSeconds);
+        else if (JumpHeld > 0.25f && !bGround && LiftLeft > 0) Puff(DeltaSeconds, true);
+        else if (bGround && !bJump && !bAutoMine) LiftLeft = LiftSeconds;
+    }
 
     // A slight footfall sway, scaled by actual ground speed.
     const float Speed = GetCharacterMovement()->IsMovingOnGround() ? GetVelocity().Size2D() : 0;
@@ -227,6 +241,32 @@ APlanetWorld* AWanderer::GetPlanet()
 {
     if (!Planet) Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
     return Planet;
+}
+
+void AWanderer::Puff(float DeltaSeconds, bool bYourself)
+{
+    if (!GetPlanet() || !Planet->CanLift()) return;
+    const auto Say = [this](const TCHAR* Text) { Hint = Text; HintAt = GetWorld()->GetTimeSeconds(); };
+    ABlocks* Blocks = Planet->GetBlocks();
+    const int32 Block = bYourself ? INDEX_NONE : Target.Block != INDEX_NONE ? Target.Block : Blocks->Under(this);
+    if (Block == INDEX_NONE && LiftLeft <= 0) return;
+    const int32 Gas = Planet->SpendGas(Pack, DeltaSeconds);
+    if (Gas == INDEX_NONE) { Say(TEXT("No gas to lift with. Mine Aether or Mistral first.")); return; }
+    if (Block != INDEX_NONE)
+    {
+        Blocks->Lift(Block, DeltaSeconds);
+        const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0)), To = Blocks->Where(Block);
+        Beam->SetVisibility(true);
+        Beam->SetWorldLocationAndRotation(Muzzle, (To - Muzzle).Rotation());
+        Beam->SetWorldScale3D(FVector((To - Muzzle).Size(), 1, 1));
+        if (BeamMaterial) BeamMaterial->SetVectorParameterValue(TEXT("Color"), Planet->Kind(Gas).Color);
+        return;
+    }
+    UCharacterMovementComponent* Move = GetCharacterMovement();
+    if (Move->IsMovingOnGround()) LaunchCharacter(FVector(0, 0, Move->JumpZVelocity), false, true);
+    else Move->Velocity.Z = FMath::Min(Move->Velocity.Z + 2600 * DeltaSeconds, Move->JumpZVelocity);
+    LiftLeft -= DeltaSeconds;
+    Planet->Progress.Learned.Add(TEXT("lift"));
 }
 
 void AWanderer::SetBlock()
@@ -315,4 +355,38 @@ void AWanderer::TestSet(APlayerController* PC, float DeltaSeconds)
     if (At(39) && Carl) { TestStage = Blocks->Num(); Carl->Tell(TEXT("Now build a bridge in front of me.")); }
     if (At(54)) Say(FString::Printf(TEXT("Carl set %d blocks for a bridge"), Blocks->Num() - TestStage));
     if (At(55)) { Say(FString::Printf(TEXT("ends with %d blocks"), Blocks->Num())); FPlatformMisc::RequestExit(false); }
+}
+
+void AWanderer::TestLift(APlayerController* PC, float DeltaSeconds)
+{
+    if (!GetPlanet() || !Planet->GetBlocks()) return;
+    ACompanion* Carl = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()));
+    ABlocks* Blocks = Planet->GetBlocks();
+    const auto Say = [&](const FString& Text) { UE_LOG(LogInputs, Display, TEXT("TEST %s"), *Text); };
+    const float Was = TestClock;
+    TestClock += DeltaSeconds;
+    const auto At = [&](float T) { return Was < T && TestClock >= T; };
+    static float Ground = 0, High = 0, Slip = 0;
+    static FIntVector Cell;
+    const float Z = GetActorLocation().Z;
+    High = FMath::Max(High, Z);
+    const auto Riding = [&] { const int32 I = Blocks->IndexOf(Cell); return I == INDEX_NONE ? 1e6f : Z - 90 - (Blocks->Where(I).Z + 60); };
+    if (At(4)) { Planet->Progress.Skills.Append({TEXT("set"), TEXT("lift")}); Pack.Add(TEXT("Lumenite"), 200); Ground = High = Z; LiftLeft = LiftSeconds; Puff(DeltaSeconds, true); Say(TEXT("without gas: ") + Hint); Pack.Add(TEXT("Aether"), 200); }
+    if (At(5)) { High = Z; LaunchCharacter(FVector(0, 0, 620), false, true); }
+    if (At(8)) { Say(FString::Printf(TEXT("a plain jump rose %.0f"), High - Ground)); High = Z; LiftLeft = LiftSeconds; }
+    if (TestClock > 8 && TestClock < 10) Puff(DeltaSeconds, true);
+    if (At(12))
+    {
+        Say(FString::Printf(TEXT("a lifted jump rose %.0f, %.0f Aether left"), High - Ground, Pack.FindRef(TEXT("Aether"))));
+        PC->SetControlRotation(FRotator(-40, 180, 0)); SetBlock();
+        Cell = Blocks->CellAt(Blocks->Num() - 1);
+        SetActorLocation(Blocks->Where(Blocks->Num() - 1) + FVector(0, 0, 155), false, nullptr, ETeleportType::TeleportPhysics);
+        PC->SetControlRotation(FRotator(0, 180, 0));
+    }
+    if (At(14)) { Say(FString::Printf(TEXT("stands on the block, %.0f above it"), Riding())); Slip = 0; }
+    if (TestClock > 14 && TestClock < 17.5f) { Target = FMineTarget(); Puff(DeltaSeconds); }
+    if (TestClock > 14 && TestClock < 34) Slip = FMath::Max(Slip, FMath::Abs(Riding()));
+    if (At(17.5f)) Say(FString::Printf(TEXT("rode it up: raised %.0f, player rose %.0f"), Blocks->Where(Blocks->IndexOf(Cell)).Z - ABlocks::Middle(Cell).Z, Z - Ground));
+    if (At(34)) { Say(FString::Printf(TEXT("came down: raised %.0f, never more than %.0f off the block"), Blocks->Where(Blocks->IndexOf(Cell)).Z - ABlocks::Middle(Cell).Z, Slip)); if (Carl) { Carl->Pack.Add(TEXT("Mistral"), 200); Carl->Tell(TEXT("Carl, I'm standing on a block. Can you lift me up?")); } High = Z; }
+    if (At(50)) { Say(FString::Printf(TEXT("Carl lifted the player %.0f"), High - Ground)); FPlatformMisc::RequestExit(false); }
 }

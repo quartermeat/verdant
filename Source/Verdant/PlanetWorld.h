@@ -28,6 +28,8 @@ struct FDeposit
     bool bLocked = false;
     /** A basin takes liquid instead of giving it; Left is how full it is. */
     bool bBasin = false, bLeaks = false;
+    /** Up on a pillar, so it can only be poured into from above. */
+    bool bHigh = false;
     /** The only liquid a basin takes, or empty for any. */
     FString Wants;
     /** How much faster than usual this can be mined. A gushing spring has no end, so Carl stops at a packful. */
@@ -62,14 +64,17 @@ public:
     /** Share of the target left, from 0 to 1. */
     float Remaining(const FMineTarget& Target) const;
     const TArray<FDeposit>& AllDeposits() const { return Deposits; }
-    /** The first deposits belong to the dungeons, which fill, empty and move them themselves: the Warden's, the Cistern's gate and room, then the Garden's gate, four roots, heart and two springs, then the Sluice's gate, inlet, spring and seam. */
-    static constexpr int32 WardenDeposits = 8, GateBasin = 8, Spring = 9, Bowl = 10, GardenBasin = 11, GardenRoots = 12, SluiceBasin = 19, SluiceIn = 20, DungeonDeposits = 23;
+    /** The first deposits belong to the dungeons, which fill, empty and move them themselves: the Warden's, the Cistern's gate and room, then the Garden's gate, four roots, heart and two springs, then the Sluice's gate, inlet, spring and seam, then the Windward's gate, three bowls, spring, seam and vent. */
+    static constexpr int32 WardenDeposits = 8, GateBasin = 8, Spring = 9, Bowl = 10, GardenBasin = 11, GardenRoots = 12, SluiceBasin = 19, SluiceIn = 20, WindBasin = 23, WindBowls = 24, DungeonDeposits = 30;
     /** Moves up to one tick's worth of liquid from a pack into a basin. Returns the liquid's kind, or INDEX_NONE if none moved. */
     int32 Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds);
     /** The liquid a pack would pour: water first, then whatever there is most of. */
     int32 LiquidIn(const TMap<FString, float>& Pack) const;
     /** The liquid this pack would pour into that basin, or INDEX_NONE. */
     int32 LiquidFor(const TMap<FString, float>& Pack, const FDeposit& Basin) const;
+    bool CanLift() const { return Progress.Skills.Contains(TEXT("lift")); }
+    /** Spends gas to lift with, from whichever there is most of. Returns its kind, or INDEX_NONE without any. */
+    int32 SpendGas(TMap<FString, float>& Pack, float DeltaSeconds) const;
     bool CanSet() const { return Progress.Skills.Contains(TEXT("set")); }
     class ABlocks* GetBlocks() const { return Blocks; }
     bool CanPour() const { return Progress.Skills.Contains(TEXT("pour")); }

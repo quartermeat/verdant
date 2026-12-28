@@ -32,7 +32,7 @@ namespace
     constexpr int32 Storey = int32(ABlocks::Side / ABlocks::Up);
 }
 
-ABlocks::ABlocks() { RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
+ABlocks::ABlocks() { PrimaryActorTick.bCanEverTick = true; RootComponent = CreateDefaultSubobject<USceneComponent>(TEXT("Root")); }
 
 void ABlocks::Restore(APlanetWorld* World)
 {
@@ -63,6 +63,55 @@ void ABlocks::Remember()
 {
     Planet->Progress.Blocks.Reset();
     for (const FPlaced& P : Placed) Planet->Progress.Blocks.Add(P.Block);
+}
+
+void ABlocks::Move(int32 Index) { Bodies[Index]->SetWorldLocation(Where(Index)); }
+
+int32 ABlocks::Under(const ACharacter* Who) const
+{
+    const FVector Feet = Who->GetActorLocation() - FVector(0, 0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+    FHitResult Hit;
+    return Trace(Feet + FVector(0, 0, 30), Feet - FVector(0, 0, 60), Hit) && Hit.GetActor() == this ? Bodies.IndexOfByKey(Hit.GetComponent()) : INDEX_NONE;
+}
+
+bool ABlocks::Lift(int32 Index, float DeltaSeconds)
+{
+    if (!Placed.IsValidIndex(Index)) return false;
+    // The whole stack above comes along.
+    TArray<int32> Stack = {Index};
+    for (FIntVector Next = Placed[Index].Block.Cell + FIntVector(0, 0, Storey); ; Next.Z += Storey)
+    {
+        const int32 I = IndexOf(Next);
+        if (I == INDEX_NONE || FMath::Abs(Placed[I].Raised - Placed[Index].Raised) > 5) break;
+        Stack.Add(I);
+    }
+    const FVector Top = Where(Stack.Last()) + FVector(0, 0, Side / 2);
+    FHitResult Hit;
+    const float Step = FMath::Min(RiseSpeed * DeltaSeconds, Highest - Placed[Index].Raised);
+    const bool bRoom = Step > 0 && !Trace(Top + FVector(0, 0, 2), Top + FVector(0, 0, 12 + Step), Hit);
+    for (const int32 I : Stack) { Placed[I].Hangs = HangSeconds; if (bRoom) { Placed[I].Raised += Step; Move(I); } }
+    Planet->Progress.Learned.Add(TEXT("lift"));
+    return bRoom;
+}
+
+void ABlocks::Tick(float DeltaSeconds)
+{
+    Super::Tick(DeltaSeconds);
+    for (int32 I = 0; I < Placed.Num(); ++I)
+    {
+        FPlaced& P = Placed[I];
+        if (P.Raised <= 0 || (P.Hangs -= DeltaSeconds) > 0) continue;
+        // Never down onto someone.
+        bool bBelow = false;
+        for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
+        {
+            const FVector D = It->GetActorLocation() - Where(I);
+            bBelow |= FMath::Abs(D.X) < Side / 2 + 40 && FMath::Abs(D.Y) < Side / 2 + 40 && D.Z < 0 && D.Z > -Side / 2 - 105;
+        }
+        if (bBelow) continue;
+        P.Raised = FMath::Max(0.f, P.Raised - SinkSpeed * DeltaSeconds);
+        Move(I);
+    }
 }
 
 int32 ABlocks::KindOf(int32 Index) const { return Placed.IsValidIndex(Index) ? Planet->KindNamed(Placed[Index].Block.Kind) : INDEX_NONE; }
@@ -153,6 +202,7 @@ FString ABlocks::SetAt(const FVector& Eye, const FVector& Aim, const ACharacter*
         // Against the face that was hit.
         const int32 On = Bodies.IndexOfByKey(Hit.GetComponent());
         if (On == INDEX_NONE) return TEXT("nothing to set it on");
+        if (Placed[On].Raised > 0) return TEXT("that block is floating");
         const FVector N = Hit.ImpactNormal;
         FIntVector Cell = Placed[On].Block.Cell;
         if (FMath::Abs(N.Z) > 0.7f) Cell.Z += N.Z > 0 ? Storey : -Storey;
@@ -161,9 +211,8 @@ FString ABlocks::SetAt(const FVector& Eye, const FVector& Aim, const ACharacter*
         return SetIn(Cell, Pack);
     }
     // Over a drop: onward from the block underfoot, so a bridge grows as you walk.
-    const FVector Feet = Who->GetActorLocation() - FVector(0, 0, Who->GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-    if (Trace(Feet + FVector(0, 0, 30), Feet - FVector(0, 0, 60), Hit) && Hit.GetActor() == this)
-        if (const int32 On = Bodies.IndexOfByKey(Hit.GetComponent()); On != INDEX_NONE) return SetIn(Placed[On].Block.Cell + Quarter(Aim.Rotation().Yaw), Pack);
+    if (const int32 On = Under(Who); On != INDEX_NONE)
+        return Placed[On].Raised > 0 ? FString(TEXT("that block is floating")) : SetIn(Placed[On].Block.Cell + Quarter(Aim.Rotation().Yaw), Pack);
     return TEXT("nothing to set it on");
 }
 
@@ -207,7 +256,7 @@ int32 ABlocks::Find(const FVector& Eye, const FVector& Aim, float Reach, float& 
     Along = Reach;
     for (int32 I = 0; I < Placed.Num(); ++I)
     {
-        const FVector M = Middle(Placed[I].Block.Cell);
+        const FVector M = Where(I);
         if (FVector::DistSquared(M, Eye) > FMath::Square(Reach + Side)) continue;
         FVector At, Normal; float When;
         if (FMath::LineExtentBoxIntersection(FBox(M - FVector(Side / 2), M + FVector(Side / 2)), Eye, Eye + Aim * Reach, FVector::ZeroVector, At, Normal, When) && When * Reach < Along) { Along = When * Reach; Best = I; }

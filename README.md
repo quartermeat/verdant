@@ -12,6 +12,7 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Walk | WASD or arrows | hold left button on open ground | left stick |
 | Mine, or pour into a basin | F | hold left button on it | right trigger |
 | Set a block | Q | scroll down one notch | X |
+| Lift (hold) | R, or keep holding Space in the air | side button, or keep holding right in the air | left shoulder |
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
 | Talk to Carl | hold T and speak, or tap T to start and again to send; Enter to type | scroll up, then click to send | |
@@ -96,6 +97,27 @@ A short place that needs Set and Pour together. Its gate stands in the ring besi
 
 Ask Carl to plug the hole you point at, to pour, or to build the steps. Your blocks come back to your pack when you next go in, and the puzzle starts over. There is no boss and no new skill here. `-SluiceTest` plays your part. The code is `Source/Verdant/Sluice.cpp`.
 
+## The Windward
+
+A gate in the ring with its basin up on a pillar: ask Carl for steps, or build them, then fill it from above. It leads to an island in the open sky. "It has flown so long that it forgot how to land."
+
+1. **The Lee** is a safe ledge behind a great wall, with a crystal seam and a Mercuria spring. The Drift wakes when you step past the wall.
+2. **Shelter.** It breathes in for 2.4 seconds, then blows at one of you. A block between you and it stops the gust, and lasts for two. Carl takes shelter by himself. "Carl, draw its wind" keeps it on him.
+3. **Mend a tower** with three blocks. After a while the Drift comes down to try it, and sits for 13 seconds.
+4. **Hold it.** Fill the bowl below with Mercuria (240) while it sits, and that tether stays. Too slow, and the bowl empties, but the tower stays mended.
+
+![The Drift trying a mended tower](docs/windward.png)
+
+With all three tethers held it lands and sleeps, and you both get **Lift**. A green door opens high above the north end, and the Aether vent below it gives the gas to reach it.
+
+`-WindTest` plays your part, and `-WindSolo` with it keeps Carl out. The code is `Source/Verdant/Windward.cpp`.
+
+## Lift
+
+Hold it to raise the block you aim at or stand on, with everything stacked on it, up to 7 metres. It hangs for 6 seconds, then sinks. With no block there, it lifts you: a jump about two and a half times as high. It burns 10 Aether or Mistral a second. Carl lifts the block you stand on or point at when you ask.
+
+`-LiftTest` jumps with and without it, rides a block up and down, and asks Carl. The code is in `Blocks.cpp` and `Wanderer.cpp`.
+
 ## The save, and the quiet screen
 
 The game remembers your skills, opened gates, bosses won over, blocks and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
@@ -114,7 +136,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `pour`, `set`, `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
+- His moves are `mine`, `pour`, `set`, `lift`, `draw` (keep the Drift's wind on him), `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

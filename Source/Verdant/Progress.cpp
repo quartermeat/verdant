@@ -45,7 +45,7 @@ void FProgress::Load()
     const TCHAR* Line = FCommandLine::Get();
     if (!FParse::Value(Line, TEXT("-SaveFile="), Path))
     {
-        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-WindTest"), TEXT("-LiftTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
         Path = FPaths::ProjectSavedDir() / TEXT("progress.json");
     }
     FString Text;
@@ -75,6 +75,7 @@ void FProgress::Load()
         }
     // The Husk gives Set, also to those who won it over before Set existed.
     if (Beaten.Contains(TEXT("husk"))) Skills.Add(TEXT("set"));
+    if (Beaten.Contains(TEXT("drift"))) Skills.Add(TEXT("lift"));
     bool bPour = false;
     if (O->TryGetBoolField(TEXT("pour"), bPour) && bPour) Skills.Add(TEXT("pour"));    // v0.7
 }

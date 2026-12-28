@@ -202,7 +202,7 @@ void ACompanion::Tick(float DeltaSeconds)
     if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
 
     if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
-    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && !(Order == EOrder::Pour && ADungeon::At(GetWorld(), GetActorLocation())) && (TimeLeft -= DeltaSeconds) <= 0)
+    if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && Order != EOrder::Draw && !(Order == EOrder::Pour && ADungeon::At(GetWorld(), GetActorLocation())) && (TimeLeft -= DeltaSeconds) <= 0)
         Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
 
     if (Order == EOrder::Walk)
@@ -243,6 +243,15 @@ void ACompanion::Tick(float DeltaSeconds)
 
     else if (Order == EOrder::Pour) TickPour(DeltaSeconds);
     else if (Order == EOrder::Build) TickBuild(DeltaSeconds);
+    else if (Order == EOrder::Lift) TickLift(DeltaSeconds);
+    else if (Order == EOrder::Draw)
+    {
+        // He keeps opposite the player, in plain sight, until the thing is done or he is asked something else.
+        const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation());
+        if (!Room || !Room->WantsDecoy()) Finish(TEXT("There is nothing left to draw away."));
+        else if (WalkToward(Room->DecoySpot(), 260, DeltaSeconds) && FMath::Fmod(Clock, 1.6f) < DeltaSeconds) { Jump(); }
+        else StopJumping();
+    }
 
     // The chase view behind his shoulder, kept above the ground.
     const FRotator Behind(0, GetActorRotation().Yaw, 0);
@@ -256,7 +265,7 @@ void ACompanion::Tick(float DeltaSeconds)
 bool ACompanion::InReach(int32 Id) const
 {
     if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation())) return Id >= Room->FirstId && Id < Room->EndId;
-    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id == APlanetWorld::SluiceBasin || Id >= APlanetWorld::DungeonDeposits;
+    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id == APlanetWorld::SluiceBasin || Id == APlanetWorld::WindBasin || Id >= APlanetWorld::DungeonDeposits;
 }
 
 void ACompanion::TickPour(float DeltaSeconds)
@@ -311,6 +320,18 @@ void ACompanion::TickBuild(float DeltaSeconds)
     WaitedFor = 0;
     if (Why.Contains(TEXT("solids")) || Why.Contains(TEXT("no more blocks"))) { ToSet.Reset(); Finish(FString::Printf(TEXT("Stopped after %d blocks: %s."), WasSet, *Why)); return; }
     ToSet.RemoveAt(0);
+}
+
+void ACompanion::TickLift(float DeltaSeconds)
+{
+    ABlocks* Blocks = Planet->GetBlocks();
+    const int32 Index = Blocks->IndexOf(ToLift);
+    if (Index == INDEX_NONE) { Finish(TEXT("That block is gone.")); return; }
+    if (!WalkToward(ABlocks::Middle(ToLift), 700, DeltaSeconds)) return;
+    const int32 Gas = Planet->SpendGas(Pack, DeltaSeconds);
+    if (Gas == INDEX_NONE) { Finish(TEXT("You have no gas left to lift with. Mine Aether or Mistral.")); return; }
+    ShowBeam(Blocks->Where(Index), Planet->Kind(Gas).Color);
+    if ((!Blocks->Lift(Index, DeltaSeconds) && Lifting > 0.5f) || (Lifting += DeltaSeconds) > 3.2f) Finish(TEXT("You lifted it. It hangs for a few seconds, then sinks."));
 }
 
 int32 ACompanion::NextInFight()
@@ -418,10 +439,11 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     if (Room) O->SetObjectField(TEXT("hall"), Room->Describe());
     O->SetBoolField(TEXT("can_pour"), Planet->CanPour());
     O->SetBoolField(TEXT("can_set"), Planet->CanSet());
+    O->SetBoolField(TEXT("can_lift"), Planet->CanLift());
     O->SetNumberField(TEXT("blocks_standing"), Planet->GetBlocks() ? Planet->GetBlocks()->Num() : 0);
     // Basins are listed apart, so a nearer pool never hides one.
     for (int32 I = 0; I < All.Num(); ++I)
-        if ((All[I].Left > 0 || All[I].bBasin) && !All[I].bLocked && InReach(I)) Near.FindOrAdd(All[I].bBasin ? INDEX_NONE : All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
+        if ((All[I].Left > 0 || All[I].bBasin) && (!All[I].bLocked || (All[I].bBasin && Room && !Room->WaitToPour().IsEmpty())) && InReach(I)) Near.FindOrAdd(All[I].bBasin ? INDEX_NONE : All[I].Kind).Emplace(FVector::Dist2D(Here, All[I].Place.GetLocation()), I);
     TArray<TSharedPtr<FJsonValue>> Deposits;
     for (TPair<int32, TArray<TPair<float, int32>>>& Kind : Near)
     {
@@ -432,7 +454,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
             E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
             E->SetStringField(TEXT("name"), Planet->NameOf(D));
-            E->SetStringField(TEXT("state"), D.bLeaks ? FString(TEXT("BROKEN basin: it leaks and can never fill until a solid block is set on the glowing square beside it")) : D.bBasin ? FString::Printf(TEXT("basin to pour %s into, %d%% full"), D.Wants.IsEmpty() ? TEXT("any liquid") : *D.Wants, FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
+            E->SetStringField(TEXT("state"), D.bLeaks ? FString(TEXT("BROKEN basin: it leaks and can never fill until a solid block is set on the glowing square beside it")) : D.bLocked ? Room->WaitToPour() : D.bHigh && D.Left < D.Full ? FString(TEXT("basin high on a pillar: it can only be filled from above, so your friend needs steps to climb, and then pours")) : D.bBasin ? FString::Printf(TEXT("basin to pour %s into, %d%% full"), D.Wants.IsEmpty() ? TEXT("any liquid") : *D.Wants, FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
             E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
             E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
             E->SetNumberField(TEXT("amount"), FMath::RoundToInt(D.Left));
@@ -536,7 +558,8 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (!Planet->CanPour()) return Refuse(TEXT("you can not pour yet: the Warden holds that ability"));
         if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || !InReach(int32(Id)) || !All[int32(Id)].bBasin) return Refuse(TEXT("no basin has that id"));
         const FDeposit& Basin = All[int32(Id)];
-        if (Basin.bLocked) return Refuse(TEXT("it is shut: the Husk's heart opens only while all four roots are pinned"));
+        if (Basin.bLocked && !(Room && !Room->WaitToPour().IsEmpty())) return Refuse(Room ? TEXT("it is shut: the Husk's heart opens only while all four roots are pinned") : TEXT("it is shut"));
+        if (Basin.bHigh && Here.Z < Basin.Place.GetLocation().Z) return Refuse(TEXT("it is too high for you to pour into. Use set with shape steps, so your friend can climb and pour"));
         if (Basin.bLeaks) return Refuse(TEXT("it leaks onto the glowing square beside it, so nothing stays in. First use set with shape block, which plugs the leak. Then pour"));
         if (!Room && Planet->LiquidFor(Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
         Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
@@ -559,6 +582,20 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (ToSet.IsEmpty()) return Refuse(Room ? TEXT("no blocks hold in here, or every hole is plugged already") : TEXT("there is no room for it there"));
         Order = EOrder::Build; WasSet = 0; UntilSet = WaitedFor = 0; Goal = ABlocks::Middle(ToSet[0]);
         Doing = Shape == TEXT("steps") ? TEXT("building steps") : TEXT("building a ") + Shape;
+    }
+    else if (Action == TEXT("draw"))
+    {
+        if (!Room || !(Room->WantsDecoy() || !Room->WaitToPour().IsEmpty())) return Refuse(TEXT("there is nothing here to draw away"));
+        if (!Room->WantsDecoy()) return Refuse(TEXT("the Drift is not awake yet. Wait until your friend steps past the wall, then draw"));
+        Order = EOrder::Draw; Goal = Room->DecoySpot(); Doing = TEXT("drawing the wind");
+    }
+    else if (Action == TEXT("lift"))
+    {
+        const AWanderer* Friend = Cast<AWanderer>(UGameplayStatics::GetPlayerCharacter(this, 0));
+        if (!Planet->CanLift()) return Refuse(TEXT("you can not lift yet: the Drift holds that ability"));
+        const int32 Block = !Friend ? INDEX_NONE : Planet->GetBlocks()->Under(Friend) != INDEX_NONE ? Planet->GetBlocks()->Under(Friend) : Friend->Target.Block;
+        if (Block == INDEX_NONE) return Refuse(TEXT("your friend has to stand on a block or point at one"));
+        Order = EOrder::Lift; Lifting = 0; ToLift = Planet->GetBlocks()->CellAt(Block); Goal = ABlocks::Middle(ToLift); Doing = TEXT("lifting a block");
     }
     else if (Action == TEXT("walk"))
     {

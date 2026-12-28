@@ -39,6 +39,8 @@ public:
     bool IsAwake() const;
     /** The world ends his current order and tells him why. */
     void Interrupt(const FString& Why) { Finish(Why); }
+    /** He is keeping a boss busy for the player. */
+    bool IsDrawing() const { return Order == EOrder::Draw; }
     bool IsMining() const { return Order == EOrder::Mine; }
     /** His mind shares the graphics card with the picture. While he thinks hard, the world holds still and the card is his. */
     void SetThinking(bool bOn);
@@ -46,7 +48,7 @@ public:
     double ThinkingFor() const;
 
 private:
-    enum class EOrder : uint8 { None, Walk, Mine, Pour, Build, Come, Follow, Wait };
+    enum class EOrder : uint8 { None, Walk, Mine, Pour, Build, Draw, Lift, Come, Follow, Wait };
     void AddLine(FChatLine::EWho Who, const FString& Text);
     bool OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
@@ -64,6 +66,9 @@ private:
     void TickPour(float DeltaSeconds);
     /** Sets the next block of what he was asked to build. */
     void TickBuild(float DeltaSeconds);
+    void TickLift(float DeltaSeconds);
+    FIntVector ToLift = FIntVector::ZeroValue;
+    float Lifting = 0;
     TArray<FIntVector> ToSet;
     int32 WasSet = 0;
     float UntilSet = 0, WaitedFor = 0;

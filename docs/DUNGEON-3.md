@@ -1,6 +1,6 @@
 # Dungeon 3: The Windward
 
-A draft. Nothing here is built.
+Rooms 1, 5, 6 and 7 and Lift are built, since v0.12.0. Rooms 2 to 4 are not. The way out is a door high on a cliff, not a shaft yet. The questions at the end are still open; for now the boss is put to rest, both gases lift, and there is no sound.
 
 ## The idea
 

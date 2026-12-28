@@ -5,6 +5,7 @@
 #include "Garden.h"
 #include "Sluice.h"
 #include "WardenHall.h"
+#include "Windward.h"
 #include "Components/BoxComponent.h"
 #include "Components/PointLightComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -43,7 +44,7 @@ ADungeon* ADungeon::At(const UWorld* World, const FVector& P)
     return nullptr;
 }
 
-TArray<FVector2D> ADungeon::AllGates() { return {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace(), ASluice::GatePlace()}; }
+TArray<FVector2D> ADungeon::AllGates() { return {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace(), ASluice::GatePlace(), AWindward::GatePlace()}; }
 
 bool ADungeon::FindPeople()
 {
@@ -103,7 +104,7 @@ void ADungeon::Send(ACharacter* Who, const FVector& To, float Yaw)
     }
 }
 
-void ADungeon::BuildGate(const FVector2D& Place, int32 Id, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow)
+void ADungeon::BuildGate(const FVector2D& Place, int32 Id, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow, float High)
 {
     GateAt = Place; GateKey = Key; GateId = Id;
     const FVector Foot(Place.X, Place.Y, Planet->HeightAt(Place.X, Place.Y));
@@ -113,6 +114,15 @@ void ADungeon::BuildGate(const FVector2D& Place, int32 Id, const TCHAR* Key, con
     for (UStaticMeshComponent* Veil : {DarkVeil.Get(), LitVeil.Get()}) Veil->SetWorldLocationAndRotation(Foot, Facing);
     BasinAt = Foot + Facing.RotateVector(FVector(240, 330, 0));
     BasinAt.Z = Planet->HeightAt(BasinAt.X, BasinAt.Y) + 20;
+    if (High > 0)
+    {
+        FShape Pillar;
+        HallShapes::Turned(Pillar, FVector(0, 0, -160), {{0, 130}, {160, 130}, {200, 95}, {High + 60, 85}, {High + 110, 120}}, 8, HallShapes::PaleStone);
+        Part(Pillar, TEXT("M_Ground"), RootComponent)->SetWorldLocation(BasinAt);
+        Block(BasinAt + FVector(0, 0, High / 2 - 40), FVector(85, 85, High / 2 + 40));
+        BasinAt.Z += High;
+        Block(BasinAt, FVector(110, 110, 55));
+    }
     Part(HallShapes::BowlShape(150), TEXT("M_Ground"), RootComponent)->SetWorldLocation(BasinAt);
     FLinearColor Liquid = Glow; Liquid.A = 0.16f;
     GateWater = Part(HallShapes::Disc(Liquid, 125), TEXT("M_Glow"), RootComponent);
@@ -125,7 +135,7 @@ void ADungeon::BuildGate(const FVector2D& Place, int32 Id, const TCHAR* Key, con
     }
     bOpen = Planet->Progress.Gates.Contains(GateKey);
     FDeposit& Basin = Planet->DepositsForDungeon()[Id];
-    Basin.Label = TEXT("gate basin"); Basin.bBasin = true; Basin.Wants = Wants; Basin.Full = Full; Basin.Left = bOpen ? Full : 0;
+    Basin.Label = TEXT("gate basin"); Basin.bBasin = true; Basin.Wants = Wants; Basin.Full = Full; Basin.Left = bOpen ? Full : 0; Basin.bHigh = High > 0;
     Basin.Place = FTransform(FQuat::Identity, BasinAt, FVector(1.1f));
 }
 

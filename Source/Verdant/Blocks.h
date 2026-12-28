@@ -18,6 +18,7 @@ public:
     ABlocks();
     /** Puts back the blocks of the last session. */
     void Restore(APlanetWorld* World);
+    virtual void Tick(float DeltaSeconds) override;
 
     static constexpr float Side = 120, Cost = 20, Up = 40;
     static constexpr int32 Most = 600;
@@ -30,6 +31,16 @@ public:
     TArray<FIntVector> Plan(const FString& Shape, const FVector& Feet, const FVector& Spot, float Yaw) const;
     /** Where this person points: a surface within Far, or straight ahead on the ground. */
     FVector Pointed(const FVector& Eye, const FVector& Aim, float Far) const;
+
+    /** Raises a block one tick, with everything stacked on it and everyone standing there. It hangs a while, then sinks. False when it can go no higher. */
+    bool Lift(int32 Index, float DeltaSeconds);
+    static constexpr float Highest = 720, RiseSpeed = 260, SinkSpeed = 90, HangSeconds = 6;
+    /** The block this person stands on, or INDEX_NONE. */
+    int32 Under(const class ACharacter* Who) const;
+    int32 IndexOf(const FIntVector& Cell) const { return Placed.IndexOfByPredicate([&](const FPlaced& P) { return P.Block.Cell == Cell; }); }
+    FIntVector CellAt(int32 Index) const { return Placed[Index].Block.Cell; }
+    /** Where a block is now: its place on the grid, or above it while it is lifted. */
+    FVector Where(int32 Index) const { return Middle(Placed[Index].Block.Cell) + FVector(0, 0, Placed[Index].Raised); }
 
     /** The nearest block on this line within Reach, or INDEX_NONE. */
     int32 Find(const FVector& Eye, const FVector& Aim, float Reach, float& Along) const;
@@ -44,7 +55,8 @@ public:
     static FVector Middle(const FIntVector& Cell) { return FVector(Cell.X * Side, Cell.Y * Side, Cell.Z * Up); }
 
 private:
-    struct FPlaced { FBlock Block; float Left = Cost; };
+    struct FPlaced { FBlock Block; float Left = Cost, Raised = 0, Hangs = 0; };
+    void Move(int32 Index);
     void Show(const FBlock& Block);
     void Remember();
     /** The cell some dungeon means for a block at this spot. */

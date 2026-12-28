@@ -37,6 +37,11 @@ public:
     virtual bool AllowsBlock(const FIntVector& Cell) const { return false; }
     /** The cells Carl should fill in here when asked to build. */
     virtual TArray<FIntVector> PlanBlocks(const FString& Shape, const FVector& Spot) const { return {}; }
+    /** What a shut basin waits for, when Carl may stand ready to pour into it. Empty when waiting is no use. */
+    virtual FString WaitToPour() const { return FString(); }
+    /** Whether something in here can be drawn away from the player, and where Carl should stand to do it. */
+    virtual bool WantsDecoy() const { return false; }
+    virtual FVector DecoySpot() const { return FVector::ZeroVector; }
     /** Where every gate of the ring stands. */
     static TArray<FVector2D> AllGates();
     /** What Carl senses in here. */
@@ -52,8 +57,8 @@ public:
 protected:
     void Announce(const FString& Text);
     void Send(class ACharacter* Who, const FVector& To, float Yaw);
-    /** A sealed gate in the ring, with the basin that opens it for good. Wants names its liquid, or is empty for any. */
-    void BuildGate(const FVector2D& Place, int32 Basin, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow);
+    /** A sealed gate in the ring, with the basin that opens it for good. Wants names its liquid, or is empty for any. High puts the basin up on a pillar, to be poured into from above. */
+    void BuildGate(const FVector2D& Place, int32 Basin, const TCHAR* Key, const TCHAR* Wants, float Full, FLinearColor Glow, float High = 0);
     /** True when the player walks in. Says Hint when they come near while it is sealed. */
     bool TickGate(const TCHAR* Hint);
     bool IsOpen() const { return bOpen; }

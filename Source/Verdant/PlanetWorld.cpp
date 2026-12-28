@@ -448,7 +448,7 @@ FMineTarget APlanetWorld::FindTarget(const FVector& Eye, const FVector& Aim) con
         const float Scale = D.Place.GetScale3D().X;
         const FVector Middle = D.Place.GetLocation() + FVector(0, 0, 70 * Scale);
         const float Along = (Middle - Eye) | Aim;
-        if ((D.Left <= 0 && !D.bBasin) || D.bLocked || !Kinds.IsValidIndex(D.Kind) || Along < 0 || Along > Nearest) continue;
+        if ((D.Left <= 0 && !D.bBasin) || D.bLocked || (D.bHigh && Eye.Z < D.Place.GetLocation().Z + 70) || !Kinds.IsValidIndex(D.Kind) || Along < 0 || Along > Nearest) continue;
         if (FVector::DistSquared(Eye + Aim * Along, Middle) > FMath::Square(125 * Scale)) continue;
         Nearest = Along;
         Best.Kind = D.Kind; Best.Deposit = I; Best.Point = Eye + Aim * Along;
@@ -502,6 +502,14 @@ int32 APlanetWorld::LiquidFor(const TMap<FString, float>& Pack, const FDeposit& 
 {
     if (Basin.Wants.IsEmpty()) return LiquidIn(Pack);
     return Pack.FindRef(Basin.Wants) >= 0.5f ? KindNamed(Basin.Wants) : INDEX_NONE;
+}
+
+int32 APlanetWorld::SpendGas(TMap<FString, float>& Pack, float DeltaSeconds) const
+{
+    int32 Best = INDEX_NONE;
+    for (int32 I = 0; I < Kinds.Num(); ++I) if (Kinds[I].State == TEXT("gas") && Pack.FindRef(Kinds[I].Name) >= 0.5f && (Best == INDEX_NONE || Pack.FindRef(Kinds[I].Name) > Pack.FindRef(Kinds[Best].Name))) Best = I;
+    if (Best != INDEX_NONE) Pack[Kinds[Best].Name] = FMath::Max(0.f, Pack[Kinds[Best].Name] - 10 * DeltaSeconds);
+    return Best;
 }
 
 int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds)

@@ -20,6 +20,8 @@ public:
     bool bAutoMine = false;
     /** Puts one block down where the player points. */
     void SetBlock();
+    /** One tick of Lift: raises the block aimed at or stood on, or the player. Yourself keeps it to the player. */
+    void Puff(float DeltaSeconds, bool bYourself = false);
     /** A short word to the player, such as why a block can't go there. */
     FString Hint;
     double HintAt = -100;
@@ -30,6 +32,11 @@ public:
 private:
     /** -SetTest sets blocks, asks Carl for steps, climbs them and takes one back. */
     void TestSet(class APlayerController* PC, float DeltaSeconds);
+    /** -LiftTest rides a block up and down, and jumps with and without Lift. */
+    void TestLift(class APlayerController* PC, float DeltaSeconds);
+    /** Seconds of lift left before the player has to land again. */
+    float LiftLeft = 0, JumpHeld = 0;
+    static constexpr float LiftSeconds = 0.65f;
     float TestClock = -1;
     int32 TestStage = 0;
     void UseTool(class APlayerController* PC, float DeltaSeconds);
