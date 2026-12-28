@@ -26,8 +26,8 @@ extern "C" bool SDL_SetWindowMinimumSize(struct SDL_Window* Window, int Width, i
 
 namespace
 {
-    /** The size of one cell of the owner's desktop grid. The game opens at this size and never gets smaller. */
-    constexpr int32 LeastWidth = 858, LeastHeight = 696;
+    /** Two cells side by side of the owner's desktop grid. The game opens at this size and never gets smaller. */
+    constexpr int32 LeastWidth = 1718, LeastHeight = 696;
 }
 
 /** An invisible sheet over the game. A click or Escape asks for the mouse back. */

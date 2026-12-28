@@ -87,7 +87,8 @@ bool ASluice::SnapBlock(const FVector& P, FIntVector& Cell) const
     if (!Holds(P))
     {
         Cell = GatePlug;
-        return FVector::Dist2D(P, ABlocks::Middle(GatePlug)) < 130;
+        // The basin counts too: it is the thing that needs mending.
+        return FVector::Dist2D(P, ABlocks::Middle(GatePlug)) < 130 || FVector::Dist2D(P, BasinPlace()) < 150;
     }
     for (int32 I = 0; I < Holes; ++I) if (FVector::Dist(P, Middle + Plugs[I]) < 175) { Cell = CellOf(Middle + Plugs[I]); return true; }
     // The marked floor below the door.
@@ -244,9 +245,11 @@ void ASluice::Tick(float DeltaSeconds)
     if (!bInside)
     {
         const bool bLeaks = !IsOpen() && GateLeak() > 0;
-        if (TickGate(bLeaks ? TEXT("This basin leaks onto the marked square. A block would stop it.") : TEXT("The leak is stopped."))) { Enter(); return; }
+        Dripping = Planet->AllDeposits()[APlanetWorld::SluiceBasin].Left > 0 ? 0.4f : Dripping - DeltaSeconds;
+        if (bLeaks && !bLeakSaid && Dripping > 0 && FVector2D::Distance(FVector2D(Player->GetActorLocation()), GatePlace()) < 1100) { bLeakSaid = true; Announce(TEXT("It all runs out onto the glowing square. A block there would hold it in.")); }
+        if (TickGate(bLeaks ? TEXT("This basin is broken: it leaks onto the glowing square.") : TEXT("The leak is stopped."))) { Enter(); return; }
         GateRim->SetVisibility(!IsOpen());
-        GateStream->SetVisibility(bLeaks && Planet->AllDeposits()[APlanetWorld::SluiceBasin].Left > 0);
+        GateStream->SetVisibility(bLeaks && Dripping > 0);
         return;
     }
     TickWater(DeltaSeconds);
@@ -363,6 +366,19 @@ void ASluice::Test(float DeltaSeconds)
         PC->SetControlRotation((Aim - Eye).Rotation());
         Walker->bAutoMine = true;
     };
+    // -SluiceAsk: the player has nothing and only asks, as the owner did.
+    static const bool bAsk = FParse::Param(FCommandLine::Get(), TEXT("SluiceAsk"));
+    if (bAsk)
+    {
+        Walker->Pack.Reset();
+        PC->SetControlRotation(FRotator(-10, (FVector(GatePlace(), Here.Z) - Here).Rotation().Yaw, 0));
+        if (Was < 7 && TestClock >= 7 && Carl) { Carl->Pack.FindOrAdd(TEXT("Water")) = 400; Carl->Tell(TEXT("Carl, I really need help getting to this next gate. Can you come look at this for me?")); }
+        if (Was < 35 && TestClock >= 35 && !IsOpen() && Carl) Carl->Tell(TEXT("Filling up the basin doesn't work. It never fills."));
+        if (!IsOpen() && TestClock < 75) return;
+        UE_LOG(LogSluice, Display, TEXT("TEST ASKED: gate %s %.0f s after asking"), IsOpen() ? TEXT("OPEN") : TEXT("STILL SHUT"), TestClock - 7);
+        FPlatformMisc::RequestExit(false); TestClock = -1;
+        return;
+    }
     if (!bInside)
     {
         if (IsOpen()) { Go(FVector(GatePlace(), Here.Z)); return; }
@@ -387,7 +403,7 @@ void ASluice::Test(float DeltaSeconds)
         else if (!bTwo && P.X > 860) Go(Middle + FVector(760, P.Y, 0));
         else if (!bOne) SetOn(Near);
         else if (!bTwo) SetOn(Near + FVector(0, 0, 119));
-        else { Go(Middle + FVector(1500, 0, 0)); if (P.X > 880) Leap(); }
+        else { Go(Middle + FVector(1500, 0, 0)); if (P.X > 880 || FMath::Abs(Player->GetVelocity().X) < 100) Leap(); }
         return;
     }
     if (bRaised && Level() > 0.9f)

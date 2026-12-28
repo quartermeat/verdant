@@ -1,6 +1,7 @@
 #include "Companion.h"
 #include "Blocks.h"
 #include "Camera/CameraComponent.h"
+#include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/Engine.h"
@@ -431,7 +432,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
             E->SetNumberField(TEXT("id"), Kind.Value[N].Value);
             E->SetStringField(TEXT("name"), Planet->NameOf(D));
-            E->SetStringField(TEXT("state"), D.bBasin ? FString::Printf(TEXT("basin to pour %s into, %d%% full"), D.Wants.IsEmpty() ? TEXT("any liquid") : *D.Wants, FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
+            E->SetStringField(TEXT("state"), D.bLeaks ? FString(TEXT("BROKEN basin: it leaks and can never fill until a solid block is set on the glowing square beside it")) : D.bBasin ? FString::Printf(TEXT("basin to pour %s into, %d%% full"), D.Wants.IsEmpty() ? TEXT("any liquid") : *D.Wants, FMath::RoundToInt(100 * D.Left / D.Full)) : Planet->Kind(D.Kind).State);
             E->SetNumberField(TEXT("metres"), FMath::RoundToInt(Kind.Value[N].Key / 100));
             E->SetStringField(TEXT("direction"), Direction(D.Place.GetLocation() - Here));
             E->SetNumberField(TEXT("amount"), FMath::RoundToInt(D.Left));
@@ -536,6 +537,7 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (!In->TryGetNumberField(TEXT("id"), Id) || !All.IsValidIndex(int32(Id)) || !InReach(int32(Id)) || !All[int32(Id)].bBasin) return Refuse(TEXT("no basin has that id"));
         const FDeposit& Basin = All[int32(Id)];
         if (Basin.bLocked) return Refuse(TEXT("it is shut: the Husk's heart opens only while all four roots are pinned"));
+        if (Basin.bLeaks) return Refuse(TEXT("it leaks onto the glowing square beside it, so nothing stays in. First use set with shape block, which plugs the leak. Then pour"));
         if (!Room && Planet->LiquidFor(Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
         Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
         Doing = TEXT("pouring into the ") + Planet->NameOf(All[Deposit]);
@@ -550,6 +552,10 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         // Built where the friend is pointing, facing the way they face.
         const FVector Eye = Friend->GetActorLocation() + FVector(0, 0, 72), Aim = Friend->GetControlRotation().Vector();
         ToSet = Planet->GetBlocks()->Plan(Shape, Friend->GetActorLocation() - FVector(0, 0, 90), Planet->GetBlocks()->Pointed(Eye, Aim, 1500), Aim.Rotation().Yaw);
+        // Beside a leaking gate, one block means the one that stops the leak.
+        if (Shape == TEXT("block") && !Room)
+            for (TActorIterator<ADungeon> It(GetWorld()); It; ++It)
+                if (FIntVector Plug; It->LeakPlug(Plug) && FVector::Dist2D(ABlocks::Middle(Plug), Friend->GetActorLocation()) < 1600) ToSet = {Plug};
         if (ToSet.IsEmpty()) return Refuse(Room ? TEXT("no blocks hold in here, or every hole is plugged already") : TEXT("there is no room for it there"));
         Order = EOrder::Build; WasSet = 0; UntilSet = WaitedFor = 0; Goal = ABlocks::Middle(ToSet[0]);
         Doing = Shape == TEXT("steps") ? TEXT("building steps") : TEXT("building a ") + Shape;

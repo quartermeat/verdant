@@ -60,6 +60,12 @@ Movement keys, 2026-12-28 (UTC):
 - v0.11.1 limits the harm: one press is one jump, the newest of two opposite keys wins, and a movement key the keyboard reports as up is let go. A `keyboard says up` line in the log means releases got lost; a long hold without one points at the keyboard.
 - With xdotool on a private desktop the first two work, and keys that no keyboard sent are left alone. Dropping a key that the keyboard reports as up has not been seen to happen.
 
+v0.11.2, 2026-12-28 (UTC):
+
+- The owner and Carl got stuck at the Sluice's gate: the leak was invisible, the hint read as "pour", and Carl poured four times, timing out each time. Now the leak shows, a block aimed at the basin itself also lands on the square, and Carl is told that the basin is broken. Asked in the owner's words, he set the block and opened the gate in 21 seconds.
+- The guard in v0.11.1 fired twice on slow frames, not on lost releases, and let go of every key. It now waits for five frames and lets go of only the stuck key. So a `keyboard says up` line from v0.11.1 proves nothing, and the cause of the long holds is still unknown.
+- The owner asked that the window never shrink to one cell. Its minimum is now 1718×696. The tiler (Krohnkite, BTree layout) keeps to that but does not make room, so with five windows open the game covers its neighbour.
+
 The Sluice, checked on 2026-12-28 (UTC) with a stand-in for the player:
 
 - The owner asked for a small dungeon that needs Set, with some Pour in it.

@@ -185,19 +185,23 @@ void AWanderer::DropStuckKeys(APlayerController* PC, float DeltaSeconds)
     const bool* Keys = SDL_GetKeyboardState(nullptr);
     const uint32 Buttons = SDL_GetMouseState(nullptr, nullptr);
     FString Stuck;
+    TArray<FKey> Loose;
     for (const FHeld& H : Watched())
     {
         if (!PC->IsInputKeyDown(H.Key)) { FromBoard.Remove(H.Key); continue; }
         // Keys that never came from a keyboard, such as a remote desktop's, are left alone.
-        if (H.Kernel) { if (KeyboardSays(H.Kernel)) FromBoard.Add(H.Key); else if (FromBoard.Contains(H.Key)) { Stuck += H.Key.ToString() + TEXT("(keyboard says up) "); continue; } }
+        if (H.Kernel) { if (KeyboardSays(H.Kernel)) FromBoard.Add(H.Key); else if (FromBoard.Contains(H.Key)) { Stuck += H.Key.ToString() + TEXT("(keyboard says up) "); Loose.Add(H.Key); continue; } }
         const int32 Code = H.Letter ? SDL_GetScancodeFromKey(H.Letter, nullptr) : H.Scancode;
-        if (H.Button ? (Buttons & H.Button) == 0 : Code > 0 && !Keys[Code]) Stuck += H.Key.ToString() + TEXT(" ");
+        if (H.Button ? (Buttons & H.Button) == 0 : Code > 0 && !Keys[Code]) { Stuck += H.Key.ToString() + TEXT(" "); Loose.Add(H.Key); }
     }
+    // A slow frame alone is no proof: the release may still be on its way.
     StuckFor = Stuck.IsEmpty() ? 0 : StuckFor + DeltaSeconds;
-    if (StuckFor < 0.1f) return;
+    StuckFrames = Stuck.IsEmpty() ? 0 : StuckFrames + 1;
+    if (StuckFor < 0.15f || StuckFrames < 5) return;
     UE_LOG(LogInputs, Warning, TEXT("Let go of stuck keys: %s"), *Stuck);
-    PC->FlushPressedKeys();
-    StuckFor = 0;
+    // Only these, so keys that are really held go on working.
+    for (const FKey& Key : Loose) { PC->InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0)); FromBoard.Remove(Key); }
+    StuckFor = 0; StuckFrames = 0;
 #endif
 }
 

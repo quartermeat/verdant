@@ -48,6 +48,7 @@ private:
     void DropStuckKeys(class APlayerController* PC, float DeltaSeconds);
     /** Logs each change in what is moving the player, and any movement nothing asked for. */
     void LogMovement(class APlayerController* PC, float Forward, float Right, float DeltaSeconds);
+    int32 StuckFrames = 0;
     float StuckFor = 0, LooseFor = 0;
     /** Movement keys the keyboard itself was seen holding down. */
     TSet<FKey> FromBoard;

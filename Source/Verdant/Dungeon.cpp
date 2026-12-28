@@ -134,6 +134,7 @@ bool ADungeon::TickGate(const TCHAR* Hint)
     FDeposit& Basin = Planet->DepositsForDungeon()[GateId];
     Basin.bLocked = !Planet->CanPour();
     Basin.Kind = Planet->KindNamed(Basin.Wants.IsEmpty() ? TEXT("Water") : *Basin.Wants);
+    Basin.bLeaks = !bOpen && GateLeak() > 0;
     if (!bOpen) Basin.Left = FMath::Max(0.f, Basin.Left - GateLeak() * GetWorld()->GetDeltaSeconds());
     const float Full = Basin.Left / Basin.Full;
     HallShapes::Fill(GateWater, BasinAt, Full);
@@ -145,7 +146,7 @@ bool ADungeon::TickGate(const TCHAR* Hint)
     const float Away = FVector2D::Distance(FVector2D(P), GateAt);
     if (bOpen && Away < 170) return true;
     // Said once each time the player walks up, not while they stand there.
-    if (!bNear && Away < 800 && !bOpen) Announce(FString(Hint) + (Planet->CanPour() ? TEXT(" Aim at it and hold the mining button to pour.") : TEXT(" You have no way to fill it yet.")));
+    if (!bNear && Away < 800 && !bOpen) Announce(FString(Hint) + (Basin.bLeaks ? TEXT("") : Planet->CanPour() ? TEXT(" Aim at it and hold the mining button to pour.") : TEXT(" You have no way to fill it yet.")));
     bNear = Away < (bNear ? 1000 : 800);
     return false;
 }

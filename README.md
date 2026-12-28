@@ -17,7 +17,7 @@ Run `make assets` once to generate the materials, then `make run` to play. It us
 | Talk to Carl | hold T and speak, or tap T to start and again to send; Enter to type | scroll up, then click to send | |
 | Free the mouse | Escape | | |
 
-The window opens at 858×696, one cell of the desktop grid, and can grow but never shrink below that.
+The window opens at 1718×696, two cells side by side on the desktop grid, and can grow but never shrink below that.
 
 The game holds the mouse inside its window. Escape frees it; click the game or press Escape again to give it back.
 

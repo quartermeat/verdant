@@ -27,7 +27,7 @@ struct FDeposit
     FString Label;
     bool bLocked = false;
     /** A basin takes liquid instead of giving it; Left is how full it is. */
-    bool bBasin = false;
+    bool bBasin = false, bLeaks = false;
     /** The only liquid a basin takes, or empty for any. */
     FString Wants;
     /** How much faster than usual this can be mined. A gushing spring has no end, so Carl stops at a packful. */

@@ -31,6 +31,8 @@ public:
     virtual int32 NextPour(int32 Current) const { return Current; }
     /** Pulls a spot someone points at onto the block cell meant for it, such as a hole to plug. False when this place has none there. */
     virtual bool SnapBlock(const FVector& P, FIntVector& Cell) const { return false; }
+    /** The cell that would stop this gate's leak, while it leaks. */
+    virtual bool LeakPlug(FIntVector& Cell) const { return false; }
     /** Whether a block holds in this cell. Dungeons take none unless they are made for them. */
     virtual bool AllowsBlock(const FIntVector& Cell) const { return false; }
     /** The cells Carl should fill in here when asked to build. */

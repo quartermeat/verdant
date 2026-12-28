@@ -23,6 +23,7 @@ public:
     virtual int32 SpringFor(int32 Basin) const override;
     virtual int32 NextPour(int32 Current) const override;
     virtual bool SnapBlock(const FVector& P, FIntVector& Cell) const override;
+    virtual bool LeakPlug(FIntVector& Cell) const override { Cell = GatePlug; return !IsOpen() && GateLeak() > 0; }
     virtual bool AllowsBlock(const FIntVector& Cell) const override;
     virtual TArray<FIntVector> PlanBlocks(const FString& Shape, const FVector& Spot) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
@@ -53,6 +54,6 @@ private:
 
     FIntVector GatePlug = FIntVector::ZeroValue;
     int32 WasOpen = 0;
-    bool bSpilled = false, bRaised = false, bThrough = false;
-    float TestClock = -1;
+    bool bLeakSaid = false, bSpilled = false, bRaised = false, bThrough = false;
+    float TestClock = -1, Dripping = 0;
 };

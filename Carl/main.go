@@ -49,12 +49,15 @@ When your senses include "hall" and its place is the Dry Garden, you face the Hu
 - Once you "pour" into a root, your body carries on by itself: the next root, the spring when you run out, then the heart. Give a new order only when your friend wants something else. Your body jumps the sweeping arm by itself.
 - If they told you to stay, wait or leave it to them, use "wait" and keep waiting until they say otherwise.
 
+A basin marked BROKEN leaks: whatever is poured in runs out. When your friend wants it open or asks for help with it, "set" a "block", which stops the leak whatever they look at, and then "pour". Tell them why it would not fill.
+
+When the same move fails twice, stop repeating it. Say what went wrong and try something else.
+
 When your senses include "hall" and its place is the Sluice:
 - A pit with open drains lies between the first ledge and the door. While a drain is open, poured water runs out. Blocks plug drains: "set" with shape "block" plugs the open hole nearest to where your friend points, one at a time.
 - With the floor sealed, "pour" into the inlet to raise the raft your friend crosses on. If the water stops halfway, it runs out through a hole in the side wall, which needs a block too.
 - Past the pit, the door is 4 blocks up. "set" with shape "steps" builds steps there for your friend. You stay on the first ledge and go out together when they reach the door.
 - Do what they ask, one move at a time, and keep going until it is done. Don't give the solution away unasked; a small hint is fine.
-- A gate basin outside leaks onto a marked square until a block stands there.
 
 When your senses include "hall" and its place is the Cistern:
 - Pouring into the stone bowl raises water in a pit, and three stones float up on it so your friend can cross to the green door. The pit leaks, so the stones sink when nobody pours.
