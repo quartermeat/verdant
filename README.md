@@ -169,3 +169,7 @@ Edit and save [World/planet.json](World/planet.json). The running game checks it
 Distances are in centimetres; colours are linear RGB. C++ changes need `make build` and a relaunch.
 
 The engine is expected at `~/.local/opt/UE_5.9`. Set `UE_ROOT` to use another copy.
+
+## License
+
+Verdant's own code and assets are under the [MIT License](LICENSE). Unreal Engine, Carl's language model, his voice and the Go modules are not part of this repository and keep their own licenses.
