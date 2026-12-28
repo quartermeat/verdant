@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.14.0 gives Carl a speaking voice. v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -74,8 +74,17 @@ The soundtrack, checked on 2026-12-28 (UTC). The owner asked by voice for "a red
 - Nobody has judged it by ear yet. Measured: every tune sits between -21 and -25 LUFS, peaks below -8 dBFS, has its notes in tune, and costs under 2% of one core. A recording of the running game's own output came to -24 LUFS.
 - Carl's real model turned it down, off and back to normal when asked in plain words, and kept mining. The level was saved.
 - It changed tune when the owner walked into the Sluice and out again, and the planet's song came in when a test made the Husk bloom.
-- Not tested: that it drops while the owner talks, and how the change to a boss's tense music feels.
+- It drops 24 dB while the owner talks: a test copy recorded the dip during a real dictation.
+- Not tested: how the change to a boss's tense music feels.
 - There are still no sound effects.
+
+Carl's voice, checked on 2026-12-28 (UTC). The owner asked for "Data from Star Trek to talk to me anytime Carl talks to me":
+
+- A recording of a hidden test copy, music included, was transcribed by the owner's own dictation engine without a wrong word. A 5 second line took 0.23 s to make.
+- Carl's real model answered without contractions, and turned his voice off, on and softer when asked in plain words.
+- "joe" was chosen by measurement, as the flattest of four public-domain voices. Nobody has judged it by ear yet. The others are `john`, `norman` and `bryce`; change the file name and sum in the `Makefile`.
+- Not tested: that he stops when the owner starts talking, and whether his voice reaches the microphone from speakers.
+- Before shipping: the voice library loads from the Go module cache, so copy it beside `carl-player`, and check the licence of the `espeak-ng` data it uses (GPL).
 
 v0.11.3, 2026-12-28 (UTC): the runaway walking was IBus.
 

@@ -113,6 +113,7 @@ void ACompanion::BeginPlay()
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/chat")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnChat)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/photo")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnPhoto)));
     Routes.Add(Router->BindRoute(FHttpPath(TEXT("/think")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnThink)));
+    Routes.Add(Router->BindRoute(FHttpPath(TEXT("/voice")), EHttpServerRequestVerbs::VERB_POST, FHttpRequestHandler::CreateUObject(this, &ACompanion::OnVoice)));
     Listen();
 }
 
@@ -162,6 +163,19 @@ bool ACompanion::OnThink(const FHttpServerRequest& Request, const FHttpResultCal
     SetThinking(bOn);
     const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
     Out->SetBoolField(TEXT("ok"), true);
+    Reply(Done, Out);
+    return true;
+}
+
+bool ACompanion::OnVoice(const FHttpServerRequest& Request, const FHttpResultCallback& Done)
+{
+    if (FromWebPage(Request)) return false;
+    const FString* Rate = Request.QueryParams.Find(TEXT("rate"));
+    const int32 Hertz = Rate ? FCString::Atoi(**Rate) : 0;
+    const bool bGood = Hertz >= 8000 && Hertz <= 48000;
+    if (AMusic* Music = Cast<AMusic>(UGameplayStatics::GetActorOfClass(this, AMusic::StaticClass())); Music && bGood) Music->Speak(Request.Body, Hertz);
+    const TSharedRef<FJsonObject> Out = MakeShared<FJsonObject>();
+    Out->SetBoolField(TEXT("ok"), bGood);
     Reply(Done, Out);
     return true;
 }
@@ -442,6 +456,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     O->SetBoolField(TEXT("can_set"), Planet->CanSet());
     O->SetBoolField(TEXT("can_lift"), Planet->CanLift());
     O->SetStringField(TEXT("music"), AMusic::Levels()[FMath::Clamp(Planet->Progress.Music, 0, 3)]);
+    O->SetStringField(TEXT("voice"), AMusic::Levels()[FMath::Clamp(Planet->Progress.Voice, 0, 3)]);
     O->SetNumberField(TEXT("blocks_standing"), Planet->GetBlocks() ? Planet->GetBlocks()->Num() : 0);
     // Basins are listed apart, so a nearer pool never hides one.
     for (int32 I = 0; I < All.Num(); ++I)
@@ -531,14 +546,14 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     FString Action, Say, Toward;
     In->TryGetStringField(TEXT("action"), Action);
     In->TryGetStringField(TEXT("say"), Say);
-    if (Action == TEXT("reply") || Action == TEXT("music"))
+    if (Action == TEXT("reply") || Action == TEXT("music") || Action == TEXT("voice"))
     {
-        if (FString Level; Action == TEXT("music"))
+        if (FString Level; Action != TEXT("reply"))
         {
             In->TryGetStringField(TEXT("level"), Level);
             const int32 Index = AMusic::Levels().IndexOfByKey(Level);
-            if (Index == INDEX_NONE) return Refuse(TEXT("the music level is off, quiet, normal or loud"));
-            Planet->Progress.Music = Index;
+            if (Index == INDEX_NONE) return Refuse(TEXT("the level is off, quiet, normal or loud"));
+            (Action == TEXT("music") ? Planet->Progress.Music : Planet->Progress.Voice) = Index;
         }
         // Talking leaves the current order running.
         AddLine(FChatLine::Carl, Say);

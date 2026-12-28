@@ -54,6 +54,7 @@ private:
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnChat(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnThink(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
+    bool OnVoice(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnPhoto(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     void Listen();
     void Finish(const FString& Result);

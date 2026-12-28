@@ -46,7 +46,7 @@ protected:
     virtual int32 OnGenerateAudio(float* Out, int32 NumSamples) override;
 };
 
-/** Picks the tune for where the player is, and keeps it down while they talk. */
+/** Picks the tune for where the player is, plays Carl's voice over it, and keeps both down while the player talks. */
 UCLASS()
 class AMusic : public AActor
 {
@@ -57,9 +57,16 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     /** The words Carl may set the music to, from silent to loud. */
     static const TArray<FString>& Levels();
+    /** Plays Carl's speech, 16-bit mono, after whatever he is still saying. The music dips under it. */
+    void Speak(const TArray<uint8>& Pcm, int32 Rate);
+    /** Cuts him off. */
+    void Hush();
 
 private:
     /** -MusicTest=FOLDER writes every tune to a file, calm and tense, and quits. */
     void WriteTunes(const FString& Folder);
     UPROPERTY() TObjectPtr<UScoreComponent> Synth;
+    UPROPERTY() TObjectPtr<class UAudioComponent> Speech;
+    UPROPERTY() TObjectPtr<class USoundWaveProcedural> Words;
+    double SpeaksUntil = -1;
 };

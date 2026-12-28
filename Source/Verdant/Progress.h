@@ -22,6 +22,8 @@ struct FProgress
     TArray<FBlock> Blocks;
     /** How loud the music plays: 0 off, 1 quiet, 2 normal, 3 loud. */
     int32 Music = 2;
+    /** The same, for Carl speaking aloud. */
+    int32 Voice = 2;
     /** No save was found, so the player may need the first hints. */
     bool bNew = true;
 

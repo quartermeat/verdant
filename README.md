@@ -129,6 +129,16 @@ The game composes its soundtrack as it plays, so there are no sound files and it
 
 `-MusicTest=FOLDER` writes every tune to a file, calm and tense. The chords are at the top of `Source/Verdant/Music.cpp`.
 
+## Carl's voice
+
+Carl says every chat line aloud, offline, in the manner of an android officer: calm, precise, no contractions. The owner asked for Data from Star Trek. The delivery is modelled on that kind of character; the voice itself is a stock one, not a copy of the actor's.
+
+- Ask him: "stop talking out loud", "speak softer", "speak again". The level is saved.
+- The music dips under him. He stops the moment you start talking.
+- `make voice` fetches the voice, "joe" for Piper (CC0, 79 MB), into `Voice/`, and `make run` does it when it is missing. Without it Carl only writes.
+
+It runs on the processor inside `carl-player` through sherpa-onnx, in about 0.2 seconds a line. The code is `Carl/voice.go` and `AMusic::Speak`.
+
 ## The save, and the quiet screen
 
 The game remembers your skills, opened gates, bosses won over, blocks and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
@@ -147,7 +157,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `pour`, `set`, `lift`, `draw` (keep the Drift's wind on him), `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `music` (how loud it plays), `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
+- His moves are `mine`, `pour`, `set`, `lift`, `draw` (keep the Drift's wind on him), `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `music` and `voice` (how loud they are), `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

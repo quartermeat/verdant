@@ -67,6 +67,7 @@ void FProgress::Load()
     ReadAmounts(*O, TEXT("carl_pack"), CarlPack);
     ReadList(*O, TEXT("learned"), Learned);
     O->TryGetNumberField(TEXT("music"), Music);
+    O->TryGetNumberField(TEXT("voice"), Voice);
     const TArray<TSharedPtr<FJsonValue>>* Stones;
     if (O->TryGetArrayField(TEXT("blocks"), Stones))
         for (const TSharedPtr<FJsonValue>& Stone : *Stones)
@@ -90,6 +91,7 @@ void FProgress::Save()
     O->SetArrayField(TEXT("beaten"), List(Beaten));
     O->SetArrayField(TEXT("learned"), List(Learned));
     O->SetNumberField(TEXT("music"), Music);
+    O->SetNumberField(TEXT("voice"), Voice);
     TArray<TSharedPtr<FJsonValue>> Stones;
     for (const FBlock& B : Blocks)
     {

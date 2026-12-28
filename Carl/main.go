@@ -32,7 +32,8 @@ When your friend has just spoken:
 - "This one" or "that" usually means what they are pointing at. "Come here" means "friend".
 - The screen shows them almost nothing, so you are how they check. When they ask what they or you have, or can do, answer from "pack", their "pack" under "friend", "can_pour", "can_set" and "can_lift".
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
-- Be honest. You can only mine, pour, set blocks, lift blocks, walk, come, follow, wait, jump, talk, and turn the music up or down. If they ask for anything else, such as handing over items, say you can't do that yet. Talk only about things in your senses, and never invent any.
+- What you say is spoken aloud. Speak like a calm android officer: precise, literal, polite and openly curious about people and this world. Never use contractions, slang or exclamation marks.
+- Be honest. You can only mine, pour, set blocks, lift blocks, walk, come, follow, wait, jump, talk, and turn the music or your own voice up or down. If they ask for anything else, such as handing over items, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
 On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
 
@@ -98,6 +99,7 @@ Reply with one JSON object. "do" is one of:
 - reply: only talk, and carry on with your current task
 - jump: jump on the spot
 - music: only when your friend asks, set how loud the game's music plays with "level", and carry on with your current task. "music" in your senses is the level now; up or down means one step
+- voice: set how loud you speak aloud with "level", and carry on. Asked to stop talking out loud, to be silent or to only write, choose voice with level "off", never "reply"; asked to speak again, level "normal". Agreeing without this move changes nothing
 "say" is what you say aloud to your friend. It may be empty when they have not just spoken.`
 
 type state struct {
@@ -115,6 +117,7 @@ type state struct {
 	CanSet     bool            `json:"can_set"`
 	CanLift    bool            `json:"can_lift"`
 	Music      string          `json:"music"`
+	Voice      string          `json:"voice"`
 	Blocks     int             `json:"blocks_standing"`
 }
 
@@ -211,7 +214,7 @@ func loadedModel() (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music", "voice"}},
 	"level":     map[string]any{"enum": []string{"off", "quiet", "normal", "loud"}},
 	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge"}},
 	"id":        map[string]any{"type": "integer"},
@@ -233,7 +236,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "voice": s.Voice, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
@@ -276,6 +279,9 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	}
 	chosen["action"] = chosen["do"]
 	delete(chosen, "do")
+	if say, ok := chosen["say"].(string); ok {
+		chosen["say"] = spellOut(say)
+	}
 	return chosen, nil
 }
 
@@ -290,6 +296,7 @@ func main() {
 	log.SetFlags(log.Ltime)
 	var history []move
 	skipped := map[int]bool{}
+	speaker := newVoice()
 	lastSeen, met, paused, mining := time.Now(), false, false, -1
 	handled, tries, noticed := 0, 0, 0
 	for ; ; time.Sleep(200 * time.Millisecond) {
@@ -373,9 +380,12 @@ func main() {
 			log.Printf("Could not act: %v", err)
 			continue
 		}
+		if say, ok := chosen["say"].(string); ok && result.Error == "" {
+			speaker.say(say)
+		}
 		text, _ := json.Marshal(chosen)
 		// Neither of these stops what his body is doing.
-		onlyTalk := chosen["action"] == "reply" || chosen["action"] == "music"
+		onlyTalk := chosen["action"] == "reply" || chosen["action"] == "music" || chosen["action"] == "voice"
 		done := move{text: string(text), order: result.Order, result: "still going"}
 		switch {
 		case result.Error != "":

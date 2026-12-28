@@ -1,5 +1,6 @@
 #include "Music.h"
 #include "Audio.h"
+#include "Components/AudioComponent.h"
 #include "Dungeon.h"
 #include "GameFramework/Pawn.h"
 #include "GameFramework/PlayerController.h"
@@ -8,6 +9,7 @@
 #include "Misc/FileHelper.h"
 #include "Misc/Parse.h"
 #include "PlanetWorld.h"
+#include "Sound/SoundWaveProcedural.h"
 #include "VerdantHUD.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMusic, Log, All);
@@ -218,8 +220,50 @@ void AMusic::Tick(float DeltaSeconds)
     Synth->Score.Tension = Room ? Room->Tension() : 0.f;
     // Nearly silent while the player talks, so the microphone hears only them.
     const AVerdantHUD* HUD = Cast<AVerdantHUD>(PC->GetHUD());
+    const bool bListening = HUD && HUD->IsListening();
+    if (bListening) Hush();
+    const bool bSpeaking = GetWorld()->GetRealTimeSeconds() < SpeaksUntil;
+    if (!bSpeaking && Speech) Hush();
     const float Loud[] = {0, 0.4f, 1, 1.9f};
-    Synth->Score.Volume = Loud[FMath::Clamp(Planet->Progress.Music, 0, 3)] * (HUD && HUD->IsListening() ? 0.06f : 1);
+    Synth->Score.Volume = Loud[FMath::Clamp(Planet->Progress.Music, 0, 3)] * (bListening ? 0.06f : bSpeaking ? 0.35f : 1);
+}
+
+void AMusic::Speak(const TArray<uint8>& Pcm, int32 Rate)
+{
+    const APlanetWorld* Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
+    const APlayerController* PC = UGameplayStatics::GetPlayerController(this, 0);
+    const AVerdantHUD* HUD = PC ? Cast<AVerdantHUD>(PC->GetHUD()) : nullptr;
+    const float Loud[] = {0, 0.5f, 1, 1.6f};
+    const float Level = Planet ? Loud[FMath::Clamp(Planet->Progress.Voice, 0, 3)] : 0;
+    if (Level <= 0 || Pcm.Num() < 2 || (HUD && HUD->IsListening())) return;
+    const double Now = GetWorld()->GetRealTimeSeconds();
+    if (!Words)
+    {
+        Words = NewObject<USoundWaveProcedural>(this);
+        Words->SetSampleRate(Rate);
+        Words->NumChannels = 1;
+        Words->Duration = INDEFINITELY_LOOPING_DURATION;
+        Words->SoundGroup = SOUNDGROUP_Voice;
+        Words->bLooping = false;
+        SpeaksUntil = Now + 0.3;
+    }
+    Words->QueueAudio(Pcm.GetData(), Pcm.Num() & ~1);
+    SpeaksUntil = FMath::Max(SpeaksUntil, Now) + Pcm.Num() / 2.0 / Rate;
+    UE_LOG(LogMusic, Display, TEXT("Carl speaks for %.1f s"), Pcm.Num() / 2.0 / Rate);
+    if (!Speech)
+    {
+        // Heard in both ears wherever he is, and also while the world holds still.
+        Speech = UGameplayStatics::CreateSound2D(this, Words, Level);
+        if (!Speech) return;
+        Speech->bIsUISound = true;
+        Speech->Play();
+    }
+}
+
+void AMusic::Hush()
+{
+    if (Speech) Speech->Stop();
+    Speech = nullptr; Words = nullptr; SpeaksUntil = -1;
 }
 
 void AMusic::WriteTunes(const FString& Folder)
