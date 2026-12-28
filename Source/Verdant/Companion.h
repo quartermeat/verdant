@@ -27,7 +27,6 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
 
-    TMap<FString, float> Pack;
     FString Doing = TEXT("waiting");
     /** The conversation, oldest first. */
     TArray<FChatLine> Chat;

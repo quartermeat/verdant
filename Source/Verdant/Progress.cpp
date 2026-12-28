@@ -64,7 +64,10 @@ void FProgress::Load()
     ReadList(*O, TEXT("open_gates"), Gates);
     ReadList(*O, TEXT("beaten"), Beaten);
     ReadAmounts(*O, TEXT("pack"), Pack);
-    ReadAmounts(*O, TEXT("carl_pack"), CarlPack);
+    // Until v0.15 Carl had a pack of his own.
+    TMap<FString, float> His;
+    ReadAmounts(*O, TEXT("carl_pack"), His);
+    for (const TPair<FString, float>& P : His) Pack.FindOrAdd(P.Key) += P.Value;
     ReadList(*O, TEXT("learned"), Learned);
     O->TryGetNumberField(TEXT("music"), Music);
     O->TryGetNumberField(TEXT("voice"), Voice);
@@ -102,7 +105,6 @@ void FProgress::Save()
     }
     O->SetArrayField(TEXT("blocks"), Stones);
     O->SetObjectField(TEXT("pack"), Amounts(Pack));
-    O->SetObjectField(TEXT("carl_pack"), Amounts(CarlPack));
     FString Text;
     FJsonSerializer::Serialize(O, TJsonWriterFactory<>::Create(&Text));
     if (Text == Written) return;

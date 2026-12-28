@@ -300,7 +300,7 @@ void ACompanion::TickPour(float DeltaSeconds)
         }
     }
     const FDeposit& Basin = All[Deposit];
-    const int32 Spring = Room ? Room->SpringFor(Deposit) : INDEX_NONE, Liquid = Planet->LiquidFor(Pack, Basin);
+    const int32 Spring = Room ? Room->SpringFor(Deposit) : INDEX_NONE, Liquid = Planet->LiquidFor(Planet->Progress.Pack, Basin);
     if (Spring == INDEX_NONE)
     {
         if (Basin.Left >= Basin.Full) { Finish(FString::Printf(TEXT("The %s is full."), *Planet->NameOf(Basin))); return; }
@@ -309,12 +309,12 @@ void ACompanion::TickPour(float DeltaSeconds)
     else if (Liquid == INDEX_NONE) bRefilling = true;
     if (bRefilling)
     {
-        if (Pack.FindRef(Planet->Kind(All[Spring].Kind).Name) >= (All[Spring].Flow > 1 ? Packful : 120)) bRefilling = false;
+        if (Planet->Progress.Pack.FindRef(Planet->Kind(All[Spring].Kind).Name) >= (All[Spring].Flow > 1 ? Packful : 120)) bRefilling = false;
         else if (WalkToward(All[Spring].Place.GetLocation(), Near, DeltaSeconds) && All[Spring].Left > 0) UseTool(Spring, DeltaSeconds);
         return;
     }
     if (!WalkToward(Basin.Place.GetLocation(), Near, DeltaSeconds)) return;
-    if (Planet->Pour(Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 70 * Basin.Place.GetScale3D().X), Planet->Kind(Liquid).Color);
+    if (Planet->Pour(Planet->Progress.Pack, Deposit, DeltaSeconds) != INDEX_NONE) ShowBeam(Basin.Place.GetLocation() + FVector(0, 0, 70 * Basin.Place.GetScale3D().X), Planet->Kind(Liquid).Color);
 }
 
 void ACompanion::TickBuild(float DeltaSeconds)
@@ -328,7 +328,7 @@ void ACompanion::TickBuild(float DeltaSeconds)
     SetActorRotation(FMath::RInterpTo(GetActorRotation(), FRotator(0, (-Away).Rotation().Yaw, 0), DeltaSeconds, 6));
     if (WasSet && UntilSet > 0.12f) ShowBeam(At, FLinearColor(1, 0.9f, 0.7f));
     if ((UntilSet -= DeltaSeconds) > 0) return;
-    const FString Why = Planet->GetBlocks()->SetIn(ToSet[0], Pack);
+    const FString Why = Planet->GetBlocks()->SetIn(ToSet[0], Planet->Progress.Pack);
     if (Why.IsEmpty()) { ++WasSet; UntilSet = 0.25f; WaitedFor = 0; ToSet.RemoveAt(0); return; }
     // Someone in the way may move; anything else will not change.
     if (Why.Contains(TEXT("stands there")) && (WaitedFor += 0.25f) < 4) { UntilSet = 0.25f; return; }
@@ -343,7 +343,7 @@ void ACompanion::TickLift(float DeltaSeconds)
     const int32 Index = Blocks->IndexOf(ToLift);
     if (Index == INDEX_NONE) { Finish(TEXT("That block is gone.")); return; }
     if (!WalkToward(ABlocks::Middle(ToLift), 700, DeltaSeconds)) return;
-    const int32 Gas = Planet->SpendGas(Pack, DeltaSeconds);
+    const int32 Gas = Planet->SpendGas(Planet->Progress.Pack, DeltaSeconds);
     if (Gas == INDEX_NONE) { Finish(TEXT("You have no gas left to lift with. Mine Aether or Mistral.")); return; }
     ShowBeam(Blocks->Where(Index), Planet->Kind(Gas).Color);
     if ((!Blocks->Lift(Index, DeltaSeconds) && Lifting > 0.5f) || (Lifting += DeltaSeconds) > 3.2f) Finish(TEXT("You lifted it. It hangs for a few seconds, then sinks."));
@@ -419,7 +419,7 @@ void ACompanion::UseTool(int32 Index, float DeltaSeconds)
     Target.Point = D.Place.GetLocation() + FVector(0, 0, 60 * D.Place.GetScale3D().X);
     const FResourceKind& Kind = Planet->Kind(D.Kind);
     const float Taken = Planet->Mine(Target, DeltaSeconds);
-    Pack.FindOrAdd(Kind.Name) += Taken; Gathered += Taken;
+    Planet->Progress.Pack.FindOrAdd(Kind.Name) += Taken; Gathered += Taken;
     ShowBeam(Target.Point, Kind.Color);
 }
 
@@ -444,7 +444,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     O->SetStringField(TEXT("last_result"), LastResult);
     O->SetNumberField(TEXT("north_m"), Metres(Here.X));
     O->SetNumberField(TEXT("east_m"), Metres(Here.Y));
-    O->SetObjectField(TEXT("pack"), PackJson(Pack));
+    O->SetObjectField(TEXT("pack"), PackJson(Planet->Progress.Pack));
 
     // The nearest two full deposits of each kind.
     const TArray<FDeposit>& All = Planet->AllDeposits();
@@ -495,7 +495,6 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
         F->SetStringField(TEXT("direction"), Direction(Friend->GetActorLocation() - Here));
         if (const AWanderer* Walker = Cast<AWanderer>(Friend))
         {
-            F->SetObjectField(TEXT("pack"), PackJson(Walker->Pack));
             if (All.IsValidIndex(Walker->Target.Deposit))
             {
                 const TSharedRef<FJsonObject> L = MakeShared<FJsonObject>();
@@ -585,7 +584,7 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (Basin.bLocked && !(Room && !Room->WaitToPour().IsEmpty())) return Refuse(Room ? TEXT("it is shut: the Husk's heart opens only while all four roots are pinned") : TEXT("it is shut"));
         if (Basin.bHigh && Here.Z < Basin.Place.GetLocation().Z) return Refuse(TEXT("it is too high for you to pour into. Use set with shape steps, so your friend can climb and pour"));
         if (Basin.bLeaks) return Refuse(TEXT("it leaks onto the glowing square beside it, so nothing stays in. First use set with shape block, which plugs the leak. Then pour"));
-        if (!Room && Planet->LiquidFor(Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
+        if (!Room && Planet->LiquidFor(Planet->Progress.Pack, Basin) == INDEX_NONE) return Refuse(Basin.Wants.IsEmpty() ? TEXT("you have no liquid to pour: mine some first") : TEXT("you have none of the liquid it wants: mine some first"));
         Order = EOrder::Pour; Deposit = int32(Id); bRefilling = false; Goal = All[Deposit].Place.GetLocation();
         Doing = TEXT("pouring into the ") + Planet->NameOf(All[Deposit]);
     }

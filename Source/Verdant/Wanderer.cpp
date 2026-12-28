@@ -250,7 +250,8 @@ void AWanderer::Puff(float DeltaSeconds, bool bYourself)
     ABlocks* Blocks = Planet->GetBlocks();
     const int32 Block = bYourself ? INDEX_NONE : Target.Block != INDEX_NONE ? Target.Block : Blocks->Under(this);
     if (Block == INDEX_NONE && LiftLeft <= 0) return;
-    const int32 Gas = Planet->SpendGas(Pack, DeltaSeconds);
+    const int32 Gas = Planet->SpendGas(Planet->Progress.Pack, DeltaSeconds);
+    if (Gas != INDEX_NONE) UsedAt.Add(Planet->Kind(Gas).Name, GetWorld()->GetTimeSeconds());
     if (Gas == INDEX_NONE) { Say(TEXT("No gas to lift with. Mine Aether or Mistral first.")); return; }
     if (Block != INDEX_NONE)
     {
@@ -273,8 +274,13 @@ void AWanderer::SetBlock()
 {
     if (!GetPlanet() || !Planet->CanSet()) return;
     UntilSet = 0.12f;
-    const FString Why = Planet->GetBlocks()->SetAt(Camera->GetComponentLocation(), GetControlRotation().Vector(), this, Pack);
-    if (Why.IsEmpty()) return;
+    const TMap<FString, float> Before = Planet->Progress.Pack;
+    const FString Why = Planet->GetBlocks()->SetAt(Camera->GetComponentLocation(), GetControlRotation().Vector(), this, Planet->Progress.Pack);
+    if (Why.IsEmpty())
+    {
+        for (const TPair<FString, float>& P : Before) if (Planet->Progress.Pack.FindRef(P.Key) < P.Value) UsedAt.Add(P.Key, GetWorld()->GetTimeSeconds());
+        return;
+    }
     Hint = Why.Left(1).ToUpper() + Why.Mid(1) + TEXT(".");
     HintAt = GetWorld()->GetTimeSeconds();
 }
@@ -310,11 +316,12 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     int32 Flowing = Target.Kind;
     if (Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Target.Deposit].bBasin)
     {
-        Flowing = Planet->Pour(Pack, Target.Deposit, DeltaSeconds);
+        Flowing = Planet->Pour(Planet->Progress.Pack, Target.Deposit, DeltaSeconds);
         if (Flowing == INDEX_NONE) { bMining = false; Beam->SetVisibility(false); return; }
     }
     const FResourceKind& Kind = Planet->Kind(Flowing);
-    if (!Planet->AllDeposits().IsValidIndex(Target.Deposit) || !Planet->AllDeposits()[Target.Deposit].bBasin) Pack.FindOrAdd(Kind.Name) += Planet->Mine(Target, DeltaSeconds);
+    UsedAt.Add(Kind.Name, GetWorld()->GetTimeSeconds());
+    if (!Planet->AllDeposits().IsValidIndex(Target.Deposit) || !Planet->AllDeposits()[Target.Deposit].bBasin) Planet->Progress.Pack.FindOrAdd(Kind.Name) += Planet->Mine(Target, DeltaSeconds);
     const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0));
     Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
     Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));
@@ -331,13 +338,13 @@ void AWanderer::TestSet(APlayerController* PC, float DeltaSeconds)
     const auto At = [&](float T) { return Was < T && TestClock >= T; };
     ABlocks* Blocks = Planet->GetBlocks();
     static FVector From; static float Highest = -1e6f;
-    if (At(4)) { From = GetActorLocation(); Say(FString::Printf(TEXT("begins with %d blocks"), Blocks->Num())); PC->SetControlRotation(FRotator(-30, 180, 0)); SetBlock(); Say(TEXT("without the skill: ") + FString::FromInt(Blocks->Num())); Planet->Progress.Skills.Add(TEXT("set")); SetBlock(); Say(TEXT("with no solids: ") + Hint); Pack.Add(TEXT("Emberglass"), 100); }
+    if (At(4)) { From = GetActorLocation(); Say(FString::Printf(TEXT("begins with %d blocks"), Blocks->Num())); PC->SetControlRotation(FRotator(-30, 180, 0)); SetBlock(); Say(TEXT("without the skill: ") + FString::FromInt(Blocks->Num())); Planet->Progress.Skills.Add(TEXT("set")); SetBlock(); Say(TEXT("with no solids: ") + Hint); Planet->Progress.Pack.Add(TEXT("Emberglass"), 100); }
     if (At(5)) SetBlock();
-    if (At(5.5f)) { SetBlock(); Say(FString::Printf(TEXT("set two at one spot: %d stand, %.0f Emberglass left"), Blocks->Num(), Pack.FindRef(TEXT("Emberglass")))); }
+    if (At(5.5f)) { SetBlock(); Say(FString::Printf(TEXT("set two at one spot: %d stand, %.0f Emberglass left"), Blocks->Num(), Planet->Progress.Pack.FindRef(TEXT("Emberglass")))); }
     if (At(6)) { PC->SetControlRotation(FRotator(-88, 180, 0)); Hint.Reset(); SetBlock(); Say(TEXT("under own feet: ") + Hint); }
     if (At(7)) { PC->SetControlRotation(FRotator(-30, 180, 0)); bAutoMine = true; }
-    if (At(9.5f)) { bAutoMine = false; Say(FString::Printf(TEXT("mined back: %d stand, %.0f Emberglass"), Blocks->Num(), Pack.FindRef(TEXT("Emberglass")))); }
-    if (At(10) && Carl) { Carl->Pack.Add(TEXT("Rose Quartz"), 400); PC->SetControlRotation(FRotator(-14, 180, 0)); TestStage = Blocks->Num(); Carl->Tell(TEXT("Carl, can you build me some steps right here?")); }
+    if (At(9.5f)) { bAutoMine = false; Say(FString::Printf(TEXT("mined back: %d stand, %.0f Emberglass"), Blocks->Num(), Planet->Progress.Pack.FindRef(TEXT("Emberglass")))); }
+    if (At(10) && Carl) { Planet->Progress.Pack.Add(TEXT("Rose Quartz"), 400); PC->SetControlRotation(FRotator(-14, 180, 0)); TestStage = Blocks->Num(); Carl->Tell(TEXT("Carl, can you build me some steps right here?")); }
     if (At(26)) Say(FString::Printf(TEXT("Carl set %d blocks for steps"), Blocks->Num() - TestStage));
     if (TestClock > 26 && TestClock < 38)
     {
@@ -371,13 +378,13 @@ void AWanderer::TestLift(APlayerController* PC, float DeltaSeconds)
     const float Z = GetActorLocation().Z;
     High = FMath::Max(High, Z);
     const auto Riding = [&] { const int32 I = Blocks->IndexOf(Cell); return I == INDEX_NONE ? 1e6f : Z - 90 - (Blocks->Where(I).Z + 60); };
-    if (At(4)) { Planet->Progress.Skills.Append({TEXT("set"), TEXT("lift")}); Pack.Add(TEXT("Lumenite"), 200); Ground = High = Z; LiftLeft = LiftSeconds; Puff(DeltaSeconds, true); Say(TEXT("without gas: ") + Hint); Pack.Add(TEXT("Aether"), 200); }
+    if (At(4)) { Planet->Progress.Skills.Append({TEXT("set"), TEXT("lift")}); Planet->Progress.Pack.Add(TEXT("Lumenite"), 200); Ground = High = Z; LiftLeft = LiftSeconds; Puff(DeltaSeconds, true); Say(TEXT("without gas: ") + Hint); Planet->Progress.Pack.Add(TEXT("Aether"), 200); }
     if (At(5)) { High = Z; LaunchCharacter(FVector(0, 0, 620), false, true); }
     if (At(8)) { Say(FString::Printf(TEXT("a plain jump rose %.0f"), High - Ground)); High = Z; LiftLeft = LiftSeconds; }
     if (TestClock > 8 && TestClock < 10) Puff(DeltaSeconds, true);
     if (At(12))
     {
-        Say(FString::Printf(TEXT("a lifted jump rose %.0f, %.0f Aether left"), High - Ground, Pack.FindRef(TEXT("Aether"))));
+        Say(FString::Printf(TEXT("a lifted jump rose %.0f, %.0f Aether left"), High - Ground, Planet->Progress.Pack.FindRef(TEXT("Aether"))));
         PC->SetControlRotation(FRotator(-40, 180, 0)); SetBlock();
         Cell = Blocks->CellAt(Blocks->Num() - 1);
         SetActorLocation(Blocks->Where(Blocks->Num() - 1) + FVector(0, 0, 155), false, nullptr, ETeleportType::TeleportPhysics);
@@ -387,6 +394,6 @@ void AWanderer::TestLift(APlayerController* PC, float DeltaSeconds)
     if (TestClock > 14 && TestClock < 17.5f) { Target = FMineTarget(); Puff(DeltaSeconds); }
     if (TestClock > 14 && TestClock < 34) Slip = FMath::Max(Slip, FMath::Abs(Riding()));
     if (At(17.5f)) Say(FString::Printf(TEXT("rode it up: raised %.0f, player rose %.0f"), Blocks->Where(Blocks->IndexOf(Cell)).Z - ABlocks::Middle(Cell).Z, Z - Ground));
-    if (At(34)) { Say(FString::Printf(TEXT("came down: raised %.0f, never more than %.0f off the block"), Blocks->Where(Blocks->IndexOf(Cell)).Z - ABlocks::Middle(Cell).Z, Slip)); if (Carl) { Carl->Pack.Add(TEXT("Mistral"), 200); Carl->Tell(TEXT("Carl, I'm standing on a block. Can you lift me up?")); } High = Z; }
+    if (At(34)) { Say(FString::Printf(TEXT("came down: raised %.0f, never more than %.0f off the block"), Blocks->Where(Blocks->IndexOf(Cell)).Z - ABlocks::Middle(Cell).Z, Slip)); if (Carl) { Planet->Progress.Pack.Add(TEXT("Mistral"), 200); Carl->Tell(TEXT("Carl, I'm standing on a block. Can you lift me up?")); } High = Z; }
     if (At(50)) { Say(FString::Printf(TEXT("Carl lifted the player %.0f"), High - Ground)); FPlatformMisc::RequestExit(false); }
 }

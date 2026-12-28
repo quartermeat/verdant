@@ -218,7 +218,7 @@ void ASluice::Reset()
 void ASluice::Enter()
 {
     // Blocks left in here last time go back into the pack.
-    if (AWanderer* W = Cast<AWanderer>(Player)) Planet->GetBlocks()->ClearIn(*this, W->Pack);
+    if (AWanderer* W = Cast<AWanderer>(Player)) Planet->GetBlocks()->ClearIn(*this, Planet->Progress.Pack);
     Reset();
     bInside = true;
     Planet->SetIndoors(true);
@@ -344,8 +344,8 @@ void ASluice::Test(float DeltaSeconds)
     {
         const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 650;
         Player->TeleportTo(FVector(G, Planet->HeightAt(G.X, G.Y) + 120), FRotator::ZeroRotator, false, true);
-        Walker->Pack.FindOrAdd(TEXT("Water")) = 400; Walker->Pack.FindOrAdd(TEXT("Lumenite")) = 60;
-        if (Carl) Carl->Pack.FindOrAdd(TEXT("Rose Quartz")) = 300;
+        Planet->Progress.Pack.FindOrAdd(TEXT("Water")) = 400; Planet->Progress.Pack.FindOrAdd(TEXT("Lumenite")) = 60;
+        if (Carl) Planet->Progress.Pack.FindOrAdd(TEXT("Rose Quartz")) = 300;
     }
     if (TestClock < 6) return;
     if (bThrough || TestClock > 130)
@@ -370,9 +370,9 @@ void ASluice::Test(float DeltaSeconds)
     static const bool bAsk = FParse::Param(FCommandLine::Get(), TEXT("SluiceAsk"));
     if (bAsk)
     {
-        Walker->Pack.Reset();
+        Planet->Progress.Pack.Reset();
         PC->SetControlRotation(FRotator(-10, (FVector(GatePlace(), Here.Z) - Here).Rotation().Yaw, 0));
-        if (Was < 7 && TestClock >= 7 && Carl) { Carl->Pack.FindOrAdd(TEXT("Water")) = 400; Carl->Tell(TEXT("Carl, I really need help getting to this next gate. Can you come look at this for me?")); }
+        if (Was < 7 && TestClock >= 7 && Carl) { Planet->Progress.Pack.FindOrAdd(TEXT("Water")) = 400; Carl->Tell(TEXT("Carl, I really need help getting to this next gate. Can you come look at this for me?")); }
         if (Was < 35 && TestClock >= 35 && !IsOpen() && Carl) Carl->Tell(TEXT("Filling up the basin doesn't work. It never fills."));
         if (!IsOpen() && TestClock < 75) return;
         UE_LOG(LogSluice, Display, TEXT("TEST ASKED: gate %s %.0f s after asking"), IsOpen() ? TEXT("OPEN") : TEXT("STILL SHUT"), TestClock - 7);
@@ -392,7 +392,7 @@ void ASluice::Test(float DeltaSeconds)
     if (TestClock < Entered + 6) { PC->SetControlRotation(FRotator(-35, 0, 0)); return; }
     const bool bGround = Player->GetCharacterMovement()->IsMovingOnGround();
     const auto Leap = [&] { if (bGround) Player->LaunchCharacter(FVector(0, 0, 620), false, true); };
-    const float Blocks = Walker->Pack.FindRef(TEXT("Lumenite")) + Walker->Pack.FindRef(TEXT("Emberglass"));
+    const float Blocks = Planet->Progress.Pack.FindRef(TEXT("Lumenite")) + Planet->Progress.Pack.FindRef(TEXT("Emberglass"));
     if (P.X > Tier) { Go(Middle + FVector(HalfLong, 0, 0)); return; }
     if (P.X > PitHalf)
     {
@@ -431,7 +431,7 @@ void ASluice::Test(float DeltaSeconds)
     }
     if (bSpilled && !Plugged(SideHole))
     {
-        if (Blocks < 20) { Walker->Pack.FindOrAdd(TEXT("Lumenite")) += 20; UE_LOG(LogSluice, Display, TEXT("TEST had to be given a block")); }
+        if (Blocks < 20) { Planet->Progress.Pack.FindOrAdd(TEXT("Lumenite")) += 20; UE_LOG(LogSluice, Display, TEXT("TEST had to be given a block")); }
         const FVector From = Middle + FVector(-770, 500, 0);
         if (FVector::Dist2D(Here, From) > 60) Go(From); else SetOn(Middle + FVector(0, HalfWide - 2, Plugs[SideHole].Z));
         return;
@@ -439,7 +439,7 @@ void ASluice::Test(float DeltaSeconds)
     if (!bAsked && !OpenDrains() && Level() < 0.05f && TestClock > Entered + 25) { bAsked = true; if (Carl) Carl->Tell(TEXT("The drains are plugged. Pour the water, Carl!")); }
     // Helps with the pouring.
     static bool bFilling = false;
-    const float Has = Walker->Pack.FindRef(TEXT("Water"));
+    const float Has = Planet->Progress.Pack.FindRef(TEXT("Water"));
     if (Has < 1) bFilling = true; else if (Has > 200) bFilling = false;
     const int32 Id = bFilling ? Spring : Inlet;
     if (const FVector To = Planet->AllDeposits()[Id].Place.GetLocation(); FVector::Dist2D(Here, To) > 600) Go(To); else Use(Id);

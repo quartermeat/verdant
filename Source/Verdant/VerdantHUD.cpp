@@ -298,7 +298,7 @@ void AVerdantHUD::DrawHUD()
         const FResourceKind& K = Planet->Kind(Walker->Target.Kind);
         Mark = K.Color;
         const bool bBasin = Walker->Target.Deposit != INDEX_NONE && Planet->AllDeposits()[Walker->Target.Deposit].bBasin;
-        const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidFor(Walker->Pack, Planet->AllDeposits()[Walker->Target.Deposit]) == INDEX_NONE ? *(TEXT(": you have no ") + (Planet->AllDeposits()[Walker->Target.Deposit].Wants.IsEmpty() ? FString(TEXT("liquid to pour")) : Planet->AllDeposits()[Walker->Target.Deposit].Wants)) : TEXT(": hold to pour"))
+        const FString Label = bBasin ? Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]) + (Planet->Remaining(Walker->Target) >= 1 ? TEXT(": full") : Planet->LiquidFor(Planet->Progress.Pack, Planet->AllDeposits()[Walker->Target.Deposit]) == INDEX_NONE ? *(TEXT(": you have no ") + (Planet->AllDeposits()[Walker->Target.Deposit].Wants.IsEmpty() ? FString(TEXT("liquid to pour")) : Planet->AllDeposits()[Walker->Target.Deposit].Wants)) : TEXT(": hold to pour"))
             : FString::Printf(TEXT("%s"), Walker->Target.Deposit == INDEX_NONE ? *K.Name : *Planet->NameOf(Planet->AllDeposits()[Walker->Target.Deposit]));
         float W, H;
         GetTextSize(Label, W, H, Font, Unit);
@@ -366,21 +366,19 @@ void AVerdantHUD::DrawHUD()
         for (int32 I = 0; I < 3; ++I) Bar(CX + (I * 70 - 103) * Unit, 72 * Unit, 64 * Unit, All[I], Colors[I]);
     }
 
-    DrawPack(bWatching ? Carl->Pack : Walker->Pack, Font, Unit);
+    DrawPack(*Walker, bWatching, Font, Unit);
 }
 
-void AVerdantHUD::DrawPack(const TMap<FString, float>& Pack, UFont* Font, float Unit)
+void AVerdantHUD::DrawPack(const AWanderer& Walker, bool bWatching, UFont* Font, float Unit)
 {
     const double Now = GetWorld()->GetTimeSeconds();
-    // What was there when the game or the view began is not news.
-    const bool bFirst = SeenPack != &Pack || Now < 3;
-    if (SeenPack != &Pack) Seen.Reset();
-    SeenPack = &Pack;
+    const APlanetWorld* Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
+    if (!Planet) return;
     float Y = 24 * Unit;
-    for (const TPair<FString, float>& Item : Pack)
+    for (const TPair<FString, float>& Item : Planet->Progress.Pack)
     {
         FSeen& Was = Seen.FindOrAdd(Item.Key);
-        if (Was.Amount != Item.Value) { Was.Amount = Item.Value; if (!bFirst) Was.At = Now; }
+        if (Was.Amount != Item.Value) { Was.Amount = Item.Value; if (Now > 3 && (bWatching || Now - Walker.UsedAt.FindRef(Item.Key, -100) < 0.3)) Was.At = Now; }
         const float Shown = FMath::Clamp(3 - float(Now - Was.At), 0.f, 1.f);
         if (Shown <= 0) continue;
         const FString Line = FString::Printf(TEXT("%s  %d"), *Item.Key, FMath::FloorToInt(Item.Value));

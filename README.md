@@ -77,7 +77,7 @@ When the Husk blooms it gives you and Carl **Set**: put down 20 of a solid as a 
 
 - Blocks line up on one grid. Aim at the ground or at another block. Standing on a block and aiming out over a drop, you set the next one onward, so a bridge grows as you walk.
 - Mine a block to take it back in full. Holding the left button to walk never eats the blocks you walk up to.
-- Ask Carl for steps, a wall, a bridge or a single block. He builds where you are pointing, from his own pack.
+- Ask Carl for steps, a wall, a bridge or a single block. He builds where you are pointing.
 - Blocks stay between sessions, up to 600 of them. They hold outside, though not right in front of a gate, and on the marked stone of the Sluice.
 
 `-SetTest` sets, takes back, asks Carl for steps and a bridge, and climbs. The code is `Source/Verdant/Blocks.cpp`.
@@ -141,9 +141,9 @@ It runs on the processor inside `carl-player` through sherpa-onnx, in about 0.2 
 
 ## The save, and the quiet screen
 
-The game remembers your skills, opened gates, bosses won over, blocks and both packs in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
+The game remembers your skills, opened gates, bosses won over, blocks and the shared pack in `Saved/progress.json`, written within five seconds of a change and when the game closes. Delete the file to start over. A file it can't read is moved aside, not overwritten. Tests don't touch it; `-SaveFile=PATH` gives a test its own.
 
-None of this is listed on screen. A pack amount appears for three seconds when it changes, Carl's name shows only when he is more than 15 m away or asleep, and the opening hints show only when there is no save. To know what you have, ask Carl.
+You and Carl share one pack: whatever either of you gathers, both can pour, build and lift with. None of this is listed on screen. An amount appears for three seconds when you change it; what Carl brings in stays off the screen, so ask him, Carl's name shows only when he is more than 15 m away or asleep, and the opening hints show only when there is no save. To know what you have, ask Carl.
 
 ## Carl
 

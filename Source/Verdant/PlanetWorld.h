@@ -136,8 +136,6 @@ private:
     int32 TourStop = -1;
     bool bBuilt = false;
     float UntilSave = 0;
-    TWeakObjectPtr<class AWanderer> Player;
-    TWeakObjectPtr<class ACompanion> Buddy;
     FVector GiantOffset = FVector::ZeroVector;
 
     // Terrain shape, read from the "ground" section.

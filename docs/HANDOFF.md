@@ -8,7 +8,7 @@ A lush, beautiful fantasy planet, walked in first person. Walking and jumping fi
 
 ## State
 
-v0.14.0 gives Carl a speaking voice. v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
+v0.15.0 gives the player and Carl one shared pack. v0.14.0 gives Carl a speaking voice. v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
 - An off-screen photo tour (`-Tour=FOLDER`) visited six places. The tool collected a solid, a liquid and a gas, at 120 to 180 fps in light mode.
 - Saving `World/planet.json` changed the running game in about 0.16 s.
@@ -77,6 +77,16 @@ The soundtrack, checked on 2026-12-28 (UTC). The owner asked by voice for "a red
 - It drops 24 dB while the owner talks: a test copy recorded the dip during a real dictation.
 - Not tested: how the change to a boss's tense music feels.
 - There are still no sound effects.
+
+The shared pack, checked on 2026-12-28 (UTC). The owner: "I should be able to do anything with the resources that Carl picks up."
+
+- `Planet->Progress.Pack` is the only pack. An older save's `carl_pack` is added to it on load; a test save with 30 and 50 Water came back with 80.
+- Asked how much Rose Quartz the player had, Carl's real model answered from the shared pack.
+- Carl can also spend it. He builds and pours outside only when asked, but takes shelter by himself in the Windward.
+- The Husk was won in 65 seconds and the Drift in 66, both together with Carl. The Husk took 96 before, so sharing may make it easier.
+- Not tested: the amounts on screen by eye.
+
+The owner and Carl beat the Drift on 2026-12-28 at 04:40 UTC, on v0.13.
 
 Carl's voice, checked on 2026-12-28 (UTC). The owner asked for "Data from Star Trek to talk to me anytime Carl talks to me":
 
@@ -155,4 +165,4 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 
 In v0.12.1 the owner confirmed [Carl stays with you](CARL.md) as a core design requirement. Bundle the offline companion, remember real shared experiences and carry the pair's progression across games. Each Verdant dungeon reward leads into a safe lesson. The [F-16 flight and battle simulator](F16-CONCEPT.md) is the proposed second game. Its opening flight and Carl's wingman role are draft ideas.
 
-This update records design only. The current build still needs a preloaded model, saves separate packs and ends Carl's conversation memory on exit. Shared inventory remains an open design question. The first proposed memory test is a return to the Warden's hall.
+This update records design only. The current build still needs a preloaded model and ends Carl's conversation memory on exit. The pair share one pack since v0.15.0. The first proposed memory test is a return to the Warden's hall.

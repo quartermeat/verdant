@@ -104,13 +104,8 @@ void APlanetWorld::EndPlay(const EEndPlayReason::Type Reason)
 
 void APlanetWorld::Remember(float DeltaSeconds)
 {
-    // Whoever has just arrived gets their pack back; after that the packs are what is kept.
-    if (!Player.IsValid() && (Player = Cast<AWanderer>(UGameplayStatics::GetPlayerPawn(this, 0))).IsValid()) Player->Pack = Progress.Pack;
-    if (!Buddy.IsValid() && (Buddy = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass()))).IsValid()) Buddy->Pack = Progress.CarlPack;
     if ((UntilSave -= DeltaSeconds) > 0) return;
     UntilSave = 5;
-    if (Player.IsValid()) Progress.Pack = Player->Pack;
-    if (Buddy.IsValid()) Progress.CarlPack = Buddy->Pack;
     Progress.Save();
 }
 
@@ -560,7 +555,7 @@ void APlanetWorld::TakeTour(float DeltaSeconds)
     TourClock += DeltaSeconds;
     const int32 Stop = FMath::FloorToInt((TourClock - FirstStop) / PerStop);
     if (Stop <= TourStop) return;
-    if (TourStop >= 0) UE_LOG(LogVerdant, Display, TEXT("Tour stop %d done, pack holds %d kinds, %.1f fps"), TourStop, Walker->Pack.Num(), 1 / FMath::Max(DeltaSeconds, 0.0001f));
+    if (TourStop >= 0) UE_LOG(LogVerdant, Display, TEXT("Tour stop %d done, pack holds %d kinds, %.1f fps"), TourStop, Progress.Pack.Num(), 1 / FMath::Max(DeltaSeconds, 0.0001f));
     TourStop = Stop;
 
     FVector Where(0, 0, 0); FRotator Look(9, 28, 0);

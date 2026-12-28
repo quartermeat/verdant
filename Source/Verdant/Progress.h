@@ -16,7 +16,8 @@ struct FProgress
     TSet<FString> Beaten;
     /** Gates that stay open, by dungeon name. */
     TSet<FString> Gates;
-    TMap<FString, float> Pack, CarlPack;
+    /** The one pack that the player and Carl share. */
+    TMap<FString, float> Pack;
     /** Skills used at least once, which need no more hints. */
     TSet<FString> Learned;
     TArray<FBlock> Blocks;

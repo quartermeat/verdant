@@ -266,7 +266,7 @@ void AWindward::Reset()
 
 void AWindward::Enter()
 {
-    if (AWanderer* W = Cast<AWanderer>(Player)) Planet->GetBlocks()->ClearIn(*this, W->Pack);
+    if (AWanderer* W = Cast<AWanderer>(Player)) Planet->GetBlocks()->ClearIn(*this, Planet->Progress.Pack);
     Reset();
     bInside = true;
     Send(Player, Middle + EntryPlace, 0);
@@ -418,7 +418,7 @@ void AWindward::TickWind(float DeltaSeconds)
         Announce(Prey == Player ? TEXT("It breathes in, facing your friend. Get behind stone!") : TEXT("It breathes in, facing Carl."));
     }
     // Thinking is too slow for this, so Carl's body takes shelter by itself.
-    if (Prey && Prey == Carl && Was > 1 && UntilGust <= 1 && Shelter(Carl) == INDEX_NONE) Planet->GetBlocks()->SetIn(ShelterCell(Carl), Carl->Pack);
+    if (Prey && Prey == Carl && Was > 1 && UntilGust <= 1 && Shelter(Carl) == INDEX_NONE) Planet->GetBlocks()->SetIn(ShelterCell(Carl), Planet->Progress.Pack);
     if (UntilGust > 0) return;
 
     ++Gusts;
@@ -525,8 +525,8 @@ void AWindward::Test(float DeltaSeconds)
     {
         const FVector S = B + Out * 1050;
         Player->TeleportTo(FVector(S.X, S.Y, Planet->HeightAt(S.X, S.Y) + 120), FRotator::ZeroRotator, false, true);
-        Walker->Pack.FindOrAdd(TEXT("Water")) = 200; Walker->Pack.FindOrAdd(TEXT("Lumenite")) = 500; Walker->Pack.FindOrAdd(TEXT("Mercuria")) = 700;
-        if (Carl) { Carl->Pack.FindOrAdd(TEXT("Rose Quartz")) = 600; Carl->Pack.FindOrAdd(TEXT("Mercuria")) = 500; }
+        Planet->Progress.Pack.FindOrAdd(TEXT("Water")) = 200; Planet->Progress.Pack.FindOrAdd(TEXT("Lumenite")) = 500; Planet->Progress.Pack.FindOrAdd(TEXT("Mercuria")) = 700;
+        if (Carl) { Planet->Progress.Pack.FindOrAdd(TEXT("Rose Quartz")) = 600; Planet->Progress.Pack.FindOrAdd(TEXT("Mercuria")) += 500; }
         UE_LOG(LogWindward, Display, TEXT("TEST gate stands at height %.0f, basin %.0f, water %.0f"), Planet->HeightAt(GatePlace().X, GatePlace().Y), B.Z, Planet->WaterHeight());
     }
     if (TestClock < 6) return;
@@ -567,7 +567,7 @@ void AWindward::Test(float DeltaSeconds)
             // Whatever Carl did not build, the player does.
             TArray<FIntVector> Steps = Planet->GetBlocks()->Plan(TEXT("steps"), Here - FVector(0, 0, 90), G, (G - Eye).Rotation().Yaw);
             UE_LOG(LogWindward, Display, TEXT("TEST %d blocks stand, %d steps left to set"), Planet->GetBlocks()->Num(), Steps.Num());
-            for (const FIntVector& C : Steps) if (const FString Why = Planet->GetBlocks()->SetIn(C, Walker->Pack); !Why.IsEmpty()) UE_LOG(LogWindward, Display, TEXT("TEST step refused: %s"), *Why);
+            for (const FIntVector& C : Steps) if (const FString Why = Planet->GetBlocks()->SetIn(C, Planet->Progress.Pack); !Why.IsEmpty()) UE_LOG(LogWindward, Display, TEXT("TEST step refused: %s"), *Why);
             float High = -MAX_flt;
             for (int32 I = 0; I < Planet->GetBlocks()->Num(); ++I) if (const FVector W = Planet->GetBlocks()->Where(I); W.Z > High) { High = W.Z; Top = W; }
             return;
@@ -594,7 +594,7 @@ void AWindward::Test(float DeltaSeconds)
         if (Won < 0) Won = TestClock;
         if (TestClock < Won + 5) return;
         const FVector Foot = Middle + FVector(ExitX - 190, 0, 0);
-        if (Walker->Pack.FindRef(TEXT("Aether")) < 40 && P.Z < 200) { if (FVector::Dist2D(Here, Middle + VentPlace) > 500) Go(Middle + VentPlace); else Use(VentId); return; }
+        if (Planet->Progress.Pack.FindRef(TEXT("Aether")) < 40 && P.Z < 200) { if (FVector::Dist2D(Here, Middle + VentPlace) > 500) Go(Middle + VentPlace); else Use(VentId); return; }
         if (P.X < ExitX - 230 && P.Z < 200) { Go(FMath::Abs(P.Y) > 60 && P.X > 1000 && P.X < 1420 ? Here + FVector(300, 0, 0) : Foot); return; }
         if (P.X < ExitX - 260) { Go(Foot); return; }
         PC->SetControlRotation(FRotator(0, 0, 0));
@@ -610,7 +610,7 @@ void AWindward::Test(float DeltaSeconds)
     }
     // Back to the spring in the Lee when the silver runs low.
     static bool bRefill = false;
-    const float Carried = Walker->Pack.FindRef(TEXT("Mercuria"));
+    const float Carried = Planet->Progress.Pack.FindRef(TEXT("Mercuria"));
     if (Carried < BowlFull && Perch == INDEX_NONE && !bRefill) { bRefill = true; UE_LOG(LogWindward, Display, TEXT("TEST goes back for Mercuria with %.0f"), Carried); }
     if (Carried > BowlFull + 30) bRefill = false;
     if (bRefill) { if (P.X > WallX - 150) Go(Middle + SilverPlace); else Use(Silver); return; }

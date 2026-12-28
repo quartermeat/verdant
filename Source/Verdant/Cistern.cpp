@@ -221,12 +221,12 @@ void ACistern::Test(float DeltaSeconds)
     {
         const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 650;
         Player->TeleportTo(FVector(G, Planet->HeightAt(G.X, G.Y) + 120), FRotator::ZeroRotator, false, true);
-        Walker->Pack.FindOrAdd(TEXT("Water")) = 200;
+        Planet->Progress.Pack.FindOrAdd(TEXT("Water")) = 200;
     }
     if (TestClock < 6) return;
     if (bCrossed || TestClock > 160)
     {
-        UE_LOG(LogCistern, Display, TEXT("TEST %s after %.0f s, water left %.0f"), bCrossed ? TEXT("CROSSED") : TEXT("FAILED"), TestClock - 6, Walker->Pack.FindRef(TEXT("Water")));
+        UE_LOG(LogCistern, Display, TEXT("TEST %s after %.0f s, water left %.0f"), bCrossed ? TEXT("CROSSED") : TEXT("FAILED"), TestClock - 6, Planet->Progress.Pack.FindRef(TEXT("Water")));
         FPlatformMisc::RequestExit(false);
         TestClock = -1;
         return;
@@ -259,7 +259,7 @@ void ACistern::Test(float DeltaSeconds)
     {
         // Leaves once Carl alone is holding it up.
         if (Level() > 0.93f) bGoing = true;
-        else if (Walker->Pack.FindRef(TEXT("Water")) < 2) { Use(APlanetWorld::Spring); return; }
+        else if (Planet->Progress.Pack.FindRef(TEXT("Water")) < 2) { Use(APlanetWorld::Spring); return; }
         else { Use(APlanetWorld::Bowl); return; }
     }
     // Lines up with the stones first, then hops from edge to edge.

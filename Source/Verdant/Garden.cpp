@@ -473,15 +473,15 @@ void AGarden::Test(float DeltaSeconds)
     {
         const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 600;
         Player->TeleportTo(FVector(G, Planet->HeightAt(G.X, G.Y) + 120), FRotator::ZeroRotator, false, true);
-        Walker->Pack.FindOrAdd(TEXT("Nectar")) = 200;
-        Walker->Pack.FindOrAdd(TEXT("Water")) = 200;
+        Planet->Progress.Pack.FindOrAdd(TEXT("Nectar")) = 200;
+        Planet->Progress.Pack.FindOrAdd(TEXT("Water")) = 200;
     }
     if (TestClock < 6) return;
     if (Woke < 0 && State == EMood::Awake) Woke = TestClock;
     if (State == EMood::Bloomed && !bWon) { bWon = true; UE_LOG(LogGarden, Display, TEXT("TEST BLOOMED %.0f s after waking, thrown back %d times"), TestClock - Woke, TestHits); }
     if ((bWon && !bInside) || TestClock > 170)
     {
-        UE_LOG(LogGarden, Display, TEXT("TEST %s, heart %.0f of %.0f, water untouched %.0f"), bWon && !bInside ? TEXT("WON AND WALKED OUT") : TEXT("NOT WON"), Planet->AllDeposits()[HeartId].Left, HeartFull, Walker->Pack.FindRef(TEXT("Water")));
+        UE_LOG(LogGarden, Display, TEXT("TEST %s, heart %.0f of %.0f, water untouched %.0f"), bWon && !bInside ? TEXT("WON AND WALKED OUT") : TEXT("NOT WON"), Planet->AllDeposits()[HeartId].Left, HeartFull, Planet->Progress.Pack.FindRef(TEXT("Water")));
         FPlatformMisc::RequestExit(false);
         TestClock = -1;
         return;
@@ -519,9 +519,9 @@ void AGarden::Test(float DeltaSeconds)
     else if (const float Ahead = FRotator::NormalizeAxis((Here - Centre).Rotation().Yaw - ArmAngle) * ArmWay; ArmLeft > 0 && Ahead > 0 && Ahead < 28 && Player->GetCharacterMovement()->IsMovingOnGround()) Player->LaunchCharacter(FVector(0, 0, 620), false, true);
     const TCHAR* Need = State == EMood::Open ? TEXT("Nectar") : TEXT("Mercuria");
     static bool bFilling = false;
-    const float Has = Walker->Pack.FindRef(Need);
+    const float Has = Planet->Progress.Pack.FindRef(Need);
     // Fills up on both before waking it.
-    if (State == EMood::Asleep && Has >= 300 && Walker->Pack.FindRef(TEXT("Nectar")) < 300) { Use(Gold); return; }
+    if (State == EMood::Asleep && Has >= 300 && Planet->Progress.Pack.FindRef(TEXT("Nectar")) < 300) { Use(Gold); return; }
     if (Has < 1 || (State == EMood::Asleep && Has < 300)) bFilling = true; else if (Has >= 300) bFilling = false;
     if (bFilling) { Use(State == EMood::Open ? Gold : Silver); return; }
     if (State == EMood::Open) { Use(HeartId); return; }

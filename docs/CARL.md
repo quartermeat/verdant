@@ -28,7 +28,7 @@ When you come back to the Warden's hall after a month away, Carl should remember
 
 Offer a local choice to bring the same Carl along or start fresh. The shared profile carries the pair's milestones, memories, preferences and teamwork. Each world keeps its own save and decides which abilities and equipment make sense there. The [F-16 concept](F16-CONCEPT.md) explores the first crossing.
 
-Keep the earlier proposal for shared inventory open. The current game saves two separate packs. Decide how pooling works within Verdant before changing either pack. A flight simulator can honor a Verdant achievement without putting stone blocks in an aircraft.
+Inside Verdant the pair share one pack since v0.15.0: the owner asked to be able to use anything Carl picks up. Whether a pack crosses into another game is still open. A flight simulator can honor a Verdant achievement without putting stone blocks in an aircraft.
 
 ## How we'll know it works
 

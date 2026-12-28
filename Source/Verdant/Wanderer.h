@@ -26,7 +26,8 @@ public:
     FString Hint;
     double HintAt = -100;
     /** Collected amounts by resource name. */
-    TMap<FString, float> Pack;
+    /** When the player last added to or spent each kind in the pack they share with Carl. */
+    TMap<FString, double> UsedAt;
     class APlanetWorld* GetPlanet();
 
 private:

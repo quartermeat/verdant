@@ -28,7 +28,8 @@ private:
     void Voice(const TCHAR* Command);
     void TickTalkKey(double Now);
     /** Shows what the pack just gained or lost, for a few seconds. Otherwise nothing: Carl can be asked. */
-    void DrawPack(const TMap<FString, float>& Pack, UFont* Font, float Unit);
+    /** Amounts the player has just changed. What Carl brings in meanwhile stays off the screen. */
+    void DrawPack(const class AWanderer& Walker, bool bWatching, UFont* Font, float Unit);
     void DrawThinking(const class ACompanion& Carl, UFont* Font, float Unit);
     void DrawChat(const class ACompanion& Carl, UFont* Font, float Unit);
 
@@ -47,5 +48,4 @@ private:
     float UntilVoice = 0;
     struct FSeen { float Amount = 0; double At = -100; };
     TMap<FString, FSeen> Seen;
-    const TMap<FString, float>* SeenPack = nullptr;
 };
