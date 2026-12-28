@@ -135,12 +135,8 @@ The game polls `World/planet.json` and rebuilds only changed sections. C++ chang
 - Voxtype dictation uses the 3.5 mm headset mic at 20% gain, bypasses EasyEffects, and no longer waits for modifier keys. The owner's E key is broken, so expect dictated or E-less messages.
 - `crown-grid/Unreal` targets engine 5.6 and has never been built. The installed engine is 5.9.
 
-## Parked design idea
+## Approved companion principle and second game draft
 
-Relayed by another Claude session on 2026-12-27 as the owner's direction, "design idea only". Confirm it with the owner before building any of it.
+In v0.12.1 the owner confirmed [Carl stays with you](CARL.md) as a core design requirement. Bundle the offline companion, remember real shared experiences and carry the pair's progression across games. Each Verdant dungeon reward leads into a safe lesson. The [F-16 flight and battle simulator](F16-CONCEPT.md) is the proposed second game. Its opening flight and Carl's wingman role are draft ideas.
 
-- The player and Carl stay a duo across worlds, sharing inventory and progression.
-- Carl remembers experiences across sessions and games, and draws on adventures, lessons and teamwork in later talk and decisions.
-- New worlds are built around that partnership.
-
-Today the packs are separate, though saved, and Carl's memory ends with the session.
+This update records design only. The current build still needs a preloaded model, saves separate packs and ends Carl's conversation memory on exit. Shared inventory remains an open design question. The first proposed memory test is a return to the Warden's hall.

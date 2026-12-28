@@ -4,6 +4,8 @@
 
 A lush alien world to wander in first person, built with Unreal Engine 5.9 on Linux.
 
+**Core design principle — [Carl stays with you](docs/CARL.md).** The goal is to ship Carl with the game, playable offline, with memories and progression you share across adventures. The [F-16 simulator draft](docs/F16-CONCEPT.md) explores your next world together. The sections below describe the current build.
+
 Run `make assets` once to generate the materials, then `make run` to play. It uses lighter graphics when less than 8 GB of graphics memory is free.
 
 | Action | Keyboard | Mouse only | Gamepad |
