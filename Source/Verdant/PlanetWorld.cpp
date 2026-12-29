@@ -393,7 +393,10 @@ void APlanetWorld::StreamGrass()
 void APlanetWorld::BuildDeposits()
 {
     for (UHierarchicalInstancedStaticMeshComponent* C : DepositMeshes) C->DestroyComponent();
-    DepositMeshes.Reset(); Kinds.Reset(); Deposits.SetNum(DungeonDeposits);
+    DepositMeshes.Reset(); Kinds.Reset();
+    // Preserve initialized dungeon targets during a live resource reload. New slots
+    // remain empty until their owning actor fills them; world resources follow 59.
+    Deposits.SetNum(DungeonDeposits);
     const TArray<TSharedPtr<FJsonValue>>* List;
     if (!Root->TryGetArrayField(TEXT("resources"), List)) return;
     for (const TSharedPtr<FJsonValue>& Entry : *List)
@@ -515,6 +518,7 @@ int32 APlanetWorld::Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSec
     float& Has = Pack[Kinds[Liquid].Name];
     const float Moved = FMath::Min3(PourSpeed() * DeltaSeconds, Has, D.Full - D.Left);
     Has -= Moved; D.Left += Moved;
+    if (Moved > 0) Progress.Learned.Add(TEXT("pour"));
     return Liquid;
 }
 

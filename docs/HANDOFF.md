@@ -1,12 +1,47 @@
 # Verdant handoff
 
+## Stonehenge · v0.16.0 · December 28, 2026
+
+Read the [play guide](STONEHENGE.md) first. With Pour, Set and Lift already unlocked, try asking Carl “What should we do at the Water arch?” A fresh pair can learn the route through Two Stones, Scales and Windbreak before practicing in the Bell Yard. The remaining draft rooms depend on playtesting. No extra boss flags are required to continue an older save.
+
+### What was checked
+
+- The editor built with Unreal 5.9. The project check, Carl build, Go tests and vet passed. The launcher keeps compositing enabled and chooses lighter graphics when any GPU reports less than 8 GB free or the query has no usable reading.
+- Run `python3 Tools/stonehenge_check.py --mode bell --evidence-dir /tmp/verdant-bell-new` from the built checkout. Give each run its own unused directory. All seven modes passed with NullRHI, including state, bell, ring, hall, garden, wind and lift. The Bell Yard covered two rides, beam catch, support, water lock, exit and replay. The finale saved three arches and the completed circle.
+- A copy of an established save retained inventory, gates, all three skills and 16 placed blocks. Live Carl answered a navigation question in 4.43 seconds, poured into the Water basin on request and advanced the objective to Lift. A second profile recorded all three arches and their completion. After a restart Carl recalled the result in 0.25 seconds.
+- During FightTest the pair defeated the Warden and exited after 130 seconds. A direct start request was needed after a conditional plan. In both rounds the player drained blue, Carl drained red, and both drained gold. Carl recalled red after restart, kept a correction after a second restart and forgot both red events on two requests. Other events stayed intact.
+- These are scripted tests with isolated ports and profiles. Some move the pair directly or fill a pan. Logs include EnhancedInput startup errors under NullRHI, mesh warnings and an existing movement API deprecation. A successful probe does not establish keyboard, voice or controller behavior.
+- Offscreen rendering at 960×540 with lighter graphics worked at fresh arrival, at the restored arch and in the Bell Yard. Free video memory dipped to 693 MiB. Those brief captures cannot predict long-session stability. The hint gets faint against foliage, the tallest crystals touch the frame and the bell top crops at entry.
+
+### Next playtest
+
+Use [the scenario checklist](STONEHENGE-QA.md) as a baseline. Walk all three adventures with normal supplies. Swap roles, miss jumps, stop Carl during an action and return after saving at each arch. Check that player-built blocks leave room to navigate. Try dictation, interrupt speech and listen to the ending. Test audio and timing with a human before extending the dungeons.
+
+### Linux campaign preview
+
+The Shipping build includes the world file and all eight runtime materials. Building for Shipping exposed an editor-only argument in the procedural mesh material slot. Removing it allowed the editor and game targets to compile. Seven synthetic tests covered the [offline staging tools](../Tools/offline-README.md). The cooked executable answered on an isolated port, restored the circle via RingTest, and loaded all three completed arches after a restart. Package inventory, model hashes and dynamic library checks passed.
+
+The personal build uses a CPU copy of GPT-OSS 20B to leave the GPU available for rendering. The editor continues to use the existing local model. The launcher reports model warmup in the terminal. Restart the package if a helper fails. Package profiles live under `Verdant/Saved` inside the package. Keep them separate from editor saves.
+
+Keep this build private. Third-party distribution rights, source obligations and exact voice data provenance need review. The executable contains build-time source paths. A disconnected spoken playthrough on a clean machine, reliable mid-session recovery, and sustained performance remain release criteria.
+
+### Offline Carl results
+
+We launched the private package under Bubblewrap with isolated loopback networking, a temporary writable save directory, no desktop, no sound output, no GPU and no host model. The read-only mount prevented the startup script from changing the executable bit. The game already had permission to run. The game answered within two seconds, and the bundled voice synthesized speech. No one listened to playback or tested microphone capture.
+
+An early four-core trial hit the client timeout. With twelve cores the chat endpoint returned empty answers. The packaged GPT-OSS path now requests a structured final answer via local generation. Desktop Muse keeps its usual chat endpoint. The twelve-core test of the fix used about 14 GiB of RAM with no swap in the test group. Carl acknowledged a direct wait after roughly 18 seconds of startup. A follow-up interruption returned him to waiting. A combined request to recommend a destination and stay put produced a wait action but no recommendation. Ask one thing at a time.
+
+In a separate run the packaged model answered “Which gift does the Warden teach?” correctly with Pour in 51.64 seconds. A stop request interrupted the next generation. CPU response time remains a playability issue, especially for timed encounters.
+
+## Historical notes through v0.15.2
+
 As of 2026-12-27, 15:05 EST. Owner: the Claude session "Broken keyboard key".
 
-## What the owner asked for
+### What the owner asked for
 
 A lush, beautiful fantasy planet, walked in first person. Walking and jumping first; more actions come through play. Then, at 23:25: many resources, and one universal mining tool for liquids, gases and solids. Changes should appear without relaunching. On 2026-12-27 the owner asked (by voice, "a car", taken to mean Carl) for Carl to be plugged into the game and play it. Then: "We can make the chat feature a first-class principle." [AGENTS.md](../AGENTS.md) states that principle.
 
-## State
+### State
 
 v0.15.0 gives the player and Carl one shared pack. v0.14.0 gives Carl a speaking voice. v0.13.0 adds the soundtrack. v0.12.0 adds the Windward (its gate, planning ledge, boss and way out) and Lift. v0.11.0 adds the Sluice, which needs Set and Pour together. v0.10.0 adds Set, the Husk's reward. v0.9.0 adds the Dry Garden's gate and boss, the Husk. v0.8.0 adds the save file and strips the screen down. v0.7.0 adds Pour and the Cistern, a short room that teaches it. v0.4.0 adds the Warden's fight, rooms 6 and 7 of [DUNGEON-1.md](DUNGEON-1.md), and its gate. v0.3.0 adds chat with Carl. v0.2.0 adds Carl; the README explains how he works. v0.1.0 builds on Unreal Engine 5.9.0 at `~/.local/opt/UE_5.9` and runs. Checked on 2026-12-27:
 
@@ -146,22 +181,22 @@ Chat, checked on 2026-12-27:
 
 Before any push: Unreal wrote an Android file server token into `Config/DefaultEngine.ini`, and it is in the local history. Remove it first.
 
-## How live changes work
+### How live changes work
 
 The game polls `World/planet.json` and rebuilds only changed sections. C++ changes still need a build and relaunch.
 
-## Next
+### Next steps recorded in the original handoff
 
 1. The owner tries the Cistern. After that comes a full dungeon that needs Pour, with its own boss. The other rooms of the Drowned Hall are not approved for building yet. The owner wants every addition to have a specific purpose, starting from the bare minimum.
 2. Full quality needs Carl's model unloaded, so it cannot run while Carl plays on this graphics card.
 3. The owner plays the Windward. Its rooms 2 to 4 in [DUNGEON-3.md](DUNGEON-3.md), and the other rooms of [DUNGEON-2.md](DUNGEON-2.md), are not approved yet.
 
-## Other changes today
+### Other changes today
 
 - Voxtype dictation uses the 3.5 mm headset mic at 20% gain, bypasses EasyEffects, and no longer waits for modifier keys. The owner's E key is broken, so expect dictated or E-less messages.
 - `crown-grid/Unreal` targets engine 5.6 and has never been built. The installed engine is 5.9.
 
-## Approved companion principle and second game draft
+### Approved companion principle and second game draft
 
 In v0.12.1 the owner confirmed [Carl stays with you](CARL.md) as a core design requirement. Bundle the offline companion, remember real shared experiences and carry the pair's progression across games. Each Verdant dungeon reward leads into a safe lesson. The [F-16 flight and battle simulator](F16-CONCEPT.md) is the proposed second game. Its opening flight and Carl's wingman role are draft ideas.
 

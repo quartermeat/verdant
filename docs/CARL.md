@@ -38,6 +38,6 @@ Inside Verdant the pair share one pack since v0.15.0: the owner asked to be able
 - Interrupt Carl's plan mid-task. Verify he yields to the player's direction even when the model is slow. Fill the conversation window and check that the pair's saved milestones survive.
 - Bring the same profile into a second game. Carl should recognize one real shared experience, adapt to one learned preference and teach the new controls from the beginning.
 
-## First implementation proposal
+## Return visit playtest
 
-Start with one verified Warden memory and a return visit. Save the result and each partner's contribution, close the game, then let Carl answer “How did we beat him?” and offer to swap roles. Check a fresh save and a forgotten memory before expanding to the other dungeons. Model selection, redistribution rights and hardware targets remain open.
+Version 0.16.0 records observations locally and supports recall, correction and forgetting. See [the play guide](STONEHENGE.md) for profile handling. Test one verified Warden memory and a return visit. Save the result and each partner's contribution, close the game, then let Carl answer “How did we beat him?” and offer to swap roles. Check a fresh save and a forgotten memory before expanding to the other dungeons. Model selection, redistribution rights and hardware targets remain open.

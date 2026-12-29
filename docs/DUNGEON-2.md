@@ -1,6 +1,6 @@
 # Dungeon 2: The Dry Garden
 
-v0.9.0 builds the gate (room 1), the ledge (room 5) and the Husk (room 6). v0.10.0 builds Set. The other rooms are still a draft.
+As of v0.16.0, the gate, Scales, ledge, Husk and Set are playable. Additional rooms below remain proposals.
 
 What changed while building it: the basins take the right liquid by themselves, so the choice is what you each carry. Water has no use here yet beyond the Husk's spray. The overlook has no pools of its own, because the Husk sleeps until its first root is pinned and the springs are safe until then.
 

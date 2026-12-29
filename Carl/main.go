@@ -5,19 +5,33 @@ package main
 import (
 	"bytes"
 	"cmp"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"log"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 )
 
-const model = "http://127.0.0.1:11439"
+var model = modelURL(os.Getenv("VERDANT_MODEL_PORT"))
+
+func modelURL(port string) string {
+	if port == "" {
+		port = "11439"
+	}
+	n, err := strconv.ParseUint(port, 10, 16)
+	if err != nil || n == 0 {
+		return ""
+	}
+	return fmt.Sprintf("http://127.0.0.1:%d", n)
+}
 
 // VERDANT_PORT points a test's Carl at a test game started with -CarlPort.
 var game = "http://127.0.0.1:" + cmp.Or(os.Getenv("VERDANT_PORT"), "8777")
@@ -33,7 +47,7 @@ When your friend has just spoken:
 - The screen shows them almost nothing, so you are how they check. You and your friend share one pack: "pack" is everything the two of you have, whoever gathered it, and either of you can use all of it. When they ask what you have, or can do, answer from "pack", "can_pour", "can_set" and "can_lift".
 - Their words often come from speech recognition, so read past misheard words. If you truly can't tell what they want, ask.
 - What you say is spoken aloud. Speak like a calm android officer: precise, literal, polite and openly curious about people and this world. Never use contractions, slang or exclamation marks.
-- Be honest. You can only mine, pour, set blocks, lift blocks, walk, come, follow, wait, jump, talk, and turn the music or your own voice up or down. If they ask for anything else, say you can't do that yet. Talk only about things in your senses, and never invent any.
+- Be honest. Only use the actions listed below. If they ask for anything else, say you can't do that yet. Talk only about things in your senses, and never invent any.
 
 On your own time, gather some of all nine resources (Lumenite, Emberglass, Rose Quartz, Verdant Ore, Water, Nectar, Mercuria, Aether, Mistral), then explore and gather what you have least of. What you gather is theirs to use too. Prefer near deposits. Avoid ones marked skipped, which were unreachable. If a move failed, try something different. Usually leave "say" empty: speak up only for something your friend would enjoy hearing, never to narrate routine work.
 
@@ -42,6 +56,10 @@ When "can_pour" is true, the Warden's defeat has taught you and your friend to p
 When "can_set" is true, the Husk's gift lets you and your friend set solids down as blocks to stand on, 20 of a solid each. When they ask you to build, use "set" with a "shape": "steps" to climb (4 blocks high), a "wall", a "bridge" across a gap, or one "block". It goes up where they are pointing, from your shared pack, and in dungeons blocks hold only on marked stone. They set their own by scrolling down or pressing Q, and mine any block to take it back; you can't take blocks back. Build only when they ask or agree.
 
 When "can_lift" is true, the Drift's gift lets you both lift with gas (Aether or Mistral). Your "lift" raises the block your friend stands on or points at, up to 7 metres; it hangs for 6 seconds, then sinks. They lift by holding R, at a block or at themselves for a jump twice as high. Lift when they ask.
+
+Recommend Drowned Hall, Cistern, Dry Garden, Sluice, Windward, Bell Yard, then Stonehenge. Open gates do not prove completion. Check completed, practiced, skills, and the present hint. In an approach follow its task before boss tactics. In Two Stones use "stand" with direction north or south to hold a floor stone. Never infer a past role from chat or plans. Your friend can ask what you remember, correct a pool role or forget a memory.
+
+In Bell Yard use "lift" to demonstrate, raise your friend or raise the lesson beam. "ride" boards the block for a swap, "friend" dismounts. Use set block for the support and pour into the lesson basin. Outside at Stonehenge follow stonehenge.next: use "restore" with shape "lift" or "set" for one step, then "pour" with "id" set to basin_id. After completion use "replay" for the reveal. Only do these on request.
 
 Some basins take only one liquid; their entry says which. The gate ringed in gold wants Nectar.
 
@@ -91,6 +109,10 @@ Reply with one JSON object. "do" is one of:
 - pour: walk to the basin "id" and pour liquid into it
 - set: build a "shape" out of blocks where your friend points
 - lift: raise the block your friend stands on or points at
+- stand: hold the Two Stones plate named by "direction". From the entrance, north names the right plate and south the left plate. Walk directions always use the world compass.
+- ride: board the Bell Yard block and wait there
+- restore: work on the active outdoor arch using "shape" lift or set
+- replay: replay the completed Stonehenge reveal
 - draw: in the Windward, keep the wind on you
 - walk: explore, with "direction" and "metres" from 5 to 300
 - friend: walk to your friend once
@@ -103,22 +125,31 @@ Reply with one JSON object. "do" is one of:
 "say" is what you say aloud to your friend. It may be empty when they have not just spoken.`
 
 type state struct {
-	Busy       bool            `json:"busy"`
-	Order      int             `json:"order"`
-	Doing      string          `json:"doing"`
-	LastResult string          `json:"last_result"`
-	Pack       map[string]int  `json:"pack"`
-	Deposits   []deposit       `json:"deposits"`
-	Land       json.RawMessage `json:"land_60m_away"`
-	Friend     json.RawMessage `json:"friend"`
-	Chat       []chatLine      `json:"chat"`
-	Hall       json.RawMessage `json:"hall"`
-	CanPour    bool            `json:"can_pour"`
-	CanSet     bool            `json:"can_set"`
-	CanLift    bool            `json:"can_lift"`
-	Music      string          `json:"music"`
-	Voice      string          `json:"voice"`
-	Blocks     int             `json:"blocks_standing"`
+	Waiting      bool            `json:"waiting"`
+	Session      string          `json:"session"`
+	RequestID    int             `json:"request_id"`
+	Alternate    bool            `json:"alternate_save"`
+	Observations []fact          `json:"observations"`
+	Ring         json.RawMessage `json:"stonehenge"`
+	Completed    []string        `json:"completed"`
+	Gates        []string        `json:"open_gates"`
+	Practiced    []string        `json:"practiced"`
+	Busy         bool            `json:"busy"`
+	Order        int             `json:"order"`
+	Doing        string          `json:"doing"`
+	LastResult   string          `json:"last_result"`
+	Pack         map[string]int  `json:"pack"`
+	Deposits     []deposit       `json:"deposits"`
+	Land         json.RawMessage `json:"land_60m_away"`
+	Friend       json.RawMessage `json:"friend"`
+	Chat         []chatLine      `json:"chat"`
+	Hall         json.RawMessage `json:"hall"`
+	CanPour      bool            `json:"can_pour"`
+	CanSet       bool            `json:"can_set"`
+	CanLift      bool            `json:"can_lift"`
+	Music        string          `json:"music"`
+	Voice        string          `json:"voice"`
+	Blocks       int             `json:"blocks_standing"`
 }
 
 type chatLine struct {
@@ -142,6 +173,9 @@ func (s state) event() (int, string) {
 // unanswered returns the id of the friend's newest message after the last one handled, or 0.
 func (s state) unanswered(handled int) int {
 	for i := len(s.Chat) - 1; i >= 0; i-- {
+		if s.Chat[i].From == "Carl" {
+			break
+		}
 		if s.Chat[i].From == "Friend" && s.Chat[i].ID > handled {
 			return s.Chat[i].ID
 		}
@@ -169,6 +203,14 @@ type deposit struct {
 var client = &http.Client{Timeout: 90 * time.Second}
 
 func call(method, url string, in, out any) error {
+	return callContext(context.Background(), method, url, in, out)
+}
+
+func callContext(ctx context.Context, method, url string, in, out any) error {
+	return request(ctx, client, method, url, in, out)
+}
+
+func request(ctx context.Context, httpClient *http.Client, method, url string, in, out any) error {
 	var body io.Reader
 	if in != nil {
 		b, err := json.Marshal(in)
@@ -177,17 +219,20 @@ func call(method, url string, in, out any) error {
 		}
 		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequest(method, url, body)
+	req, err := http.NewRequestWithContext(ctx, method, url, body)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	res, err := client.Do(req)
+	res, err := httpClient.Do(req)
 	if err != nil {
 		return err
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
+		if strings.HasSuffix(url, "/api/generate") {
+			return fmt.Errorf("%s: %s", url, res.Status)
+		}
 		b, _ := io.ReadAll(io.LimitReader(res.Body, 300))
 		return fmt.Errorf("%s: %s %s", url, res.Status, b)
 	}
@@ -196,14 +241,14 @@ func call(method, url string, in, out any) error {
 
 // loadedModel finds the model Carl already runs. It never loads one: that
 // could take the graphics memory the game is using.
-func loadedModel() (string, int, error) {
+func loadedModel(ctx context.Context) (string, int, error) {
 	var ps struct {
 		Models []struct {
 			Name    string `json:"name"`
 			Context int    `json:"context_length"`
 		} `json:"models"`
 	}
-	if err := call("GET", model+"/api/ps", nil, &ps); err != nil {
+	if err := callContext(ctx, "GET", model+"/api/ps", nil, &ps); err != nil {
 		return "", 0, err
 	}
 	if len(ps.Models) == 0 {
@@ -214,14 +259,52 @@ func loadedModel() (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music", "voice"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music", "voice", "ride", "restore", "replay", "stand"}},
 	"level":     map[string]any{"enum": []string{"off", "quiet", "normal", "loud"}},
-	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge"}},
+	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge", "lift", "set"}},
 	"id":        map[string]any{"type": "integer"},
 	"direction": map[string]any{"enum": []string{"north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"}},
 	"metres":    map[string]any{"type": "integer"},
 	"say":       map[string]any{"type": "string"},
 }}
+
+// GPT-OSS can return an empty final message with Ollama's chat template
+// and a schema. Start directly at the Harmony final answer instead. Escape
+// control delimiters in the entire game-provided turn, including past moves.
+func harmonyPrompt(turn string) string {
+	safe := strings.NewReplacer("<|", "< |", "|>", "| >").Replace(turn)
+	const guidance = "\nIf your friend asks a question, answer it first in say, even if they also ask you to wait. When asked where to go, name the first relevant destination in the recommended route and explain why. A request to stay still controls do, not the subject of your answer."
+	return "<|start|>system<|message|>" + rules + guidance + "<|end|><|start|>user<|message|>" + safe + "<|end|><|start|>assistant<|channel|>final<|message|>"
+}
+
+func finalMove(ctx context.Context, name string, size int, turn string) (map[string]any, error) {
+	schema := maps.Clone(answer)
+	schema["additionalProperties"] = false
+	// A cold prompt on the packaged CPU runner can take over 90 seconds.
+	// The monitor still cancels immediately on stop or a new request.
+	cpu := &http.Client{Transport: client.Transport, Timeout: 180 * time.Second}
+	var result struct {
+		Response string `json:"response"`
+	}
+	err := request(ctx, cpu, "POST", model+"/api/generate", map[string]any{
+		"model": name, "prompt": harmonyPrompt(turn), "raw": true, "stream": false, "format": schema, "keep_alive": -1,
+		"options": map[string]any{"num_ctx": size, "num_gpu": 0, "num_predict": 400, "temperature": 0, "stop": []string{"<|return|>", "<|end|>"}},
+	}, &result)
+	if err != nil {
+		return nil, err
+	}
+	var move map[string]any
+	if json.Unmarshal([]byte(result.Response), &move) != nil {
+		return nil, errors.New("invalid final move")
+	}
+	if _, ok := move["do"].(string); !ok {
+		return nil, errors.New("missing action in final move")
+	}
+	if _, ok := move["say"].(string); !ok {
+		return nil, errors.New("missing speech in final move")
+	}
+	return move, nil
+}
 
 // hold freezes the game while Carl thinks, because his model and the picture share one graphics card.
 func hold(on bool) {
@@ -231,12 +314,35 @@ func hold(on bool) {
 	}
 }
 
+// Keep listening while inference runs. A more recent request supersedes
+// the entire move, including speech. The body also checks request_id on POST.
 func choose(s state, history []move, spoken bool, event string) (map[string]any, error) {
-	name, size, err := loadedModel()
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		tick := time.NewTicker(300 * time.Millisecond)
+		defer tick.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-tick.C:
+				var live struct {
+					Request int    `json:"request_id"`
+					Session string `json:"session"`
+				}
+				if inputLocked() || (callContext(ctx, "GET", game+"/state", nil, &live) == nil && (live.Request != s.RequestID || live.Session != s.Session)) {
+					cancel()
+					return
+				}
+			}
+		}
+	}()
+	name, size, err := loadedModel(ctx)
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "voice": s.Voice, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "voice": s.Voice, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend, "stonehenge": s.Ring, "completed": s.Completed, "open_gates": s.Gates, "practiced": s.Practiced})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
@@ -245,7 +351,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 		}
 		places.WriteString("\n")
 	}
-	for _, l := range s.Chat {
+	for _, l := range s.Chat[max(0, len(s.Chat)-10):] {
 		fmt.Fprintf(&talk, "%s: %s\n", l.From, l.Text)
 	}
 	for _, m := range history {
@@ -259,23 +365,32 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 		ask = "Your friend has just spoken. Answer them now, and do what they want."
 	}
 	prompt := fmt.Sprintf("Your recent moves:\n%s\nYour senses now:\n%s\nDeposits, each starting with its id:\n%s\nThe conversation so far:\n%s\n%s", moves.String(), senses, places.String(), talk.String(), ask)
-	var reply struct {
-		Message struct {
-			Content string `json:"content"`
-		} `json:"message"`
-	}
-	// The same context size and keep-alive as the loaded model, so asking never reloads it.
-	err = call("POST", model+"/api/chat", map[string]any{
-		"model": name, "stream": false, "think": false, "keep_alive": -1, "format": answer,
-		"options":  map[string]any{"num_ctx": size, "num_predict": 400},
-		"messages": []map[string]string{{"role": "system", "content": rules}, {"role": "user", "content": prompt}},
-	}, &reply)
-	if err != nil {
-		return nil, err
-	}
 	var chosen map[string]any
-	if err := json.Unmarshal([]byte(reply.Message.Content), &chosen); err != nil {
-		return nil, fmt.Errorf("no move in the reply: %.120q", reply.Message.Content)
+	// The packaged CPU launcher supplies dedicated model, game and memory
+	// settings. Leave the desktop server's device placement untouched.
+	if name == "gpt-oss:20b" && model != modelURL("") && os.Getenv("VERDANT_PORT") != "" && os.Getenv("VERDANT_MEMORY") != "" {
+		chosen, err = finalMove(ctx, name, size, prompt)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		var reply struct {
+			Message struct {
+				Content string `json:"content"`
+			} `json:"message"`
+		}
+		// The same context size and keep-alive as the loaded model, so asking never reloads it.
+		err = callContext(ctx, "POST", model+"/api/chat", map[string]any{
+			"model": name, "stream": false, "think": false, "keep_alive": -1, "format": answer,
+			"options":  map[string]any{"num_ctx": size, "num_predict": 400},
+			"messages": []map[string]string{{"role": "system", "content": rules}, {"role": "user", "content": prompt}},
+		}, &reply)
+		if err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal([]byte(reply.Message.Content), &chosen); err != nil {
+			return nil, fmt.Errorf("no move in the reply: %.120q", reply.Message.Content)
+		}
 	}
 	chosen["action"] = chosen["do"]
 	delete(chosen, "do")
@@ -293,8 +408,13 @@ func inputLocked() bool {
 }
 
 func main() {
+	if model == "" {
+		log.Fatal("VERDANT_MODEL_PORT must be a decimal port between 1 and 65535")
+	}
 	log.SetFlags(log.Ltime)
 	var history []move
+	var memory *profile
+	var pending, session string
 	skipped := map[int]bool{}
 	speaker := newVoice()
 	lastSeen, met, paused, mining := time.Now(), false, false, -1
@@ -308,8 +428,18 @@ func main() {
 			}
 			continue
 		}
-		if !met {
+		if !met || session != s.Session {
+			session = s.Session
+			handled, tries, noticed = 0, 0, 0
+			history = nil
+			skipped = map[int]bool{}
+			pending = ""
 			log.Print("Carl is in the game")
+			var err error
+			memory, err = loadProfile(memoryPath(s))
+			if err != nil {
+				log.Printf("Leaving memory file untouched: %v", err)
+			}
 		}
 		lastSeen, met = time.Now(), true
 		if inputLocked() {
@@ -325,6 +455,11 @@ func main() {
 			continue
 		}
 		paused = false
+		if finale, err := memory.observe(s); err != nil {
+			log.Printf("Could not save memory: %v", err)
+		} else if finale {
+			pending = memory.finale()
+		}
 
 		if n := len(history); n > 0 && history[n-1].result == "still going" && (!s.Busy || s.Order != history[n-1].order) {
 			history[n-1].result = s.LastResult
@@ -336,14 +471,14 @@ func main() {
 		// Words from the friend are answered at once, even in the middle of a task.
 		message := s.unanswered(handled)
 		eventID, event := s.event()
-		if eventID <= noticed {
+		if eventID <= noticed || s.Waiting && message == 0 {
 			event = ""
 		}
 		// Mid-fight his body carries on by itself, and thinking would only slow the picture.
 		if event != "" && message == 0 && s.Busy && (strings.HasPrefix(s.Doing, "mining") || strings.HasPrefix(s.Doing, "pouring") || strings.HasPrefix(s.Doing, "drawing")) {
 			noticed, event = eventID, ""
 		}
-		if s.Busy && message == 0 && event == "" {
+		if s.Busy && message == 0 && event == "" && pending == "" {
 			continue
 		}
 		for i := range s.Deposits {
@@ -352,13 +487,24 @@ func main() {
 
 		start := time.Now()
 		// Only an answer to the friend is worth stopping the game for: their keys and mouse do nothing meanwhile.
-		holds := message > 0
-		if holds {
-			hold(true)
+		chosen := memory.direct(s, message)
+		direct := chosen != nil
+		var err error
+		announcing := pending != "" && message == 0
+		if announcing {
+			chosen = map[string]any{"action": "reply", "say": pending}
+		} else if chosen == nil {
+			if message > 0 {
+				hold(true)
+			}
+			chosen, err = choose(s, history, message > 0, event)
+			if message > 0 {
+				hold(false)
+			}
 		}
-		chosen, err := choose(s, history, message > 0, event)
-		if holds {
-			hold(false)
+		if errors.Is(err, context.Canceled) {
+			tries = 0
+			continue
 		}
 		if err != nil {
 			log.Printf("Could not choose: %v", err)
@@ -372,6 +518,8 @@ func main() {
 		if inputLocked() {
 			continue
 		}
+		chosen["request_id"] = s.RequestID
+		chosen["session"] = s.Session
 		var result struct {
 			Error string `json:"error"`
 			Order int    `json:"order"`
@@ -379,6 +527,20 @@ func main() {
 		if err := call("POST", game+"/act", chosen, &result); err != nil {
 			log.Printf("Could not act: %v", err)
 			continue
+		}
+		if result.Error == "interrupted by new words" {
+			tries = 0
+			continue
+		}
+		if direct && result.Error != "" {
+			chosen = map[string]any{"action": "reply", "say": "I cannot do that yet. " + result.Error, "request_id": s.RequestID, "session": s.Session}
+			result.Error = ""
+			if err := call("POST", game+"/act", chosen, &result); err != nil || result.Error != "" {
+				continue
+			}
+		}
+		if announcing && result.Error == "" {
+			pending = ""
 		}
 		if say, ok := chosen["say"].(string); ok && result.Error == "" {
 			speaker.say(say)

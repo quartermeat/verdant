@@ -10,6 +10,7 @@
 #include "Misc/Parse.h"
 #include "PlanetWorld.h"
 #include "Sound/SoundWaveProcedural.h"
+#include "Stonehenge.h"
 #include "VerdantHUD.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogMusic, Log, All);
@@ -214,7 +215,11 @@ void AMusic::Tick(float DeltaSeconds)
     const APlanetWorld* Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
     if (!Player || !Planet) return;
     const ADungeon* Room = ADungeon::At(GetWorld(), Player->GetActorLocation());
-    const int32 Tune = Room ? Room->Tune() : FScore::Planet;
+    // Let the Windward's open fifth ring out as the last stones rise, then resolve to the planet's home chord.
+    int32 Tune = Room ? Room->Tune() : FScore::Planet;
+    if (!Room && Planet->Progress.Beaten.Contains(TEXT("stonehenge")))
+        if (const AStonehenge* Circle = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass())); Circle && Circle->IsRevealing())
+            Tune = FScore::Sky;
     if (Tune != Synth->Score.Tune) UE_LOG(LogMusic, Display, TEXT("Plays %s"), Songs[Tune].Name);
     Synth->Score.Tune = Tune;
     Synth->Score.Tension = Room ? Room->Tension() : 0.f;

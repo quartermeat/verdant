@@ -15,6 +15,7 @@
 #include "Widgets/SWindow.h"
 #include "GenericPlatform/GenericWindow.h"
 #include "Companion.h"
+#include "Stonehenge.h"
 #include "Kismet/GameplayStatics.h"
 #include "Wanderer.h"
 #include "WardenHall.h"
@@ -339,6 +340,9 @@ void AVerdantHUD::DrawHUD()
         DrawText(Text, Color, CX - W / 2, Top, Font, Size);
     };
     const ADungeon* Newest = nullptr;
+    for (TActorIterator<AStonehenge> It(GetWorld()); It; ++It)
+        if (GetWorld()->GetTimeSeconds() - It->NoticeAt < 6 && !ADungeon::At(GetWorld(), Walker->GetActorLocation()))
+            Middle(It->Notice, 128 * Unit, 1.15f * Unit, FLinearColor(1, 0.86f, 0.56f));
     for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) if (!Newest || It->EventAt > Newest->EventAt) Newest = *It;
     if (Newest && GetWorld()->GetTimeSeconds() - Newest->EventAt < 6) Middle(Newest->Event.Replace(TEXT("Your friend"), TEXT("You"), ESearchCase::CaseSensitive).Replace(TEXT("your friend"), TEXT("you"), ESearchCase::CaseSensitive), 92 * Unit, 1.3f * Unit, FLinearColor::White);
 

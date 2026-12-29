@@ -1,4 +1,5 @@
 #include "Windward.h"
+#include "Approach.h"
 #include "Blocks.h"
 #include "Companion.h"
 #include "Components/BoxComponent.h"
@@ -20,6 +21,7 @@ namespace
 {
     // The middle of the arena's floor, on the block grid. It floats far above the closed rooms of the other dungeons.
     const FVector Middle(-52080, 0, 160060);
+    const FVector ApproachCentre(-52080, -8500, 160060);
     constexpr float Island = 1800, WallX = -1840, LeeEnd = -3050, LeeHalf = 560, ExitX = 1960, ExitHigh = 560;
 
     // One person fills a bowl in 8 s, two in 4 s. It sits for 13 s, flies 14 s between towers, and a gust comes about every 8 s.
@@ -34,6 +36,7 @@ namespace
     const FLinearColor Sky(0.55f, 0.85f, 1, 0.3f), SilverGlow(0.7f, 0.74f, 0.9f, 0.16f), Hide(0.7f, 0.74f, 0.86f, 0.1f), HideDark(0.4f, 0.5f, 0.75f, 0.13f), Vein(0.45f, 0.85f, 1, 0.75f);
 
     FIntVector CellOf(const FVector& P) { return FIntVector(FMath::RoundToInt32(P.X / ABlocks::Side), FMath::RoundToInt32(P.Y / ABlocks::Side), FMath::RoundToInt32(P.Z / ABlocks::Up)); }
+    FIntVector CoverCell() { return CellOf(ApproachCentre + FVector(250, 100, 60)); }
     FIntVector TowerCell(int32 I, int32 High) { return CellOf(Middle + Towers[I] + FVector(0, 0, PlinthHigh + 60 + High * 120)); }
 
     FShape Kerb(float Size, FLinearColor Color)
@@ -86,10 +89,11 @@ namespace
 
 AWindward::AWindward() { FirstId = Bowls; EndId = VentId + 1; }
 
-bool AWindward::Holds(const FVector& P) const { return FVector::Dist2D(P, Middle) < 5000 && P.Z > Middle.Z - 6000 && P.Z < Middle.Z + 8000; }
+bool AWindward::Holds(const FVector& P) const { return (FVector::Dist2D(P, Middle) < 5000 && P.Z > Middle.Z - 6000 && P.Z < Middle.Z + 8000) || Approach::In(P, ApproachCentre); }
 
 FVector AWindward::Reachable(const FVector& P) const
 {
+    if (bApproach) return ApproachCentre + FVector(FMath::Clamp(P.X - ApproachCentre.X, -1600.0, 1600.0), FMath::Clamp(P.Y - ApproachCentre.Y, -400.0, 400.0), P.Z - ApproachCentre.Z);
     FVector D = P - Middle;
     if (D.X < WallX) return Middle + FVector(FMath::Clamp(D.X, LeeEnd + 200.0, WallX - 60.0), FMath::Clamp(D.Y, 100.0 - LeeHalf, LeeHalf - 100.0), D.Z);
     if (D.Size2D() > Island - 250) D = D.GetSafeNormal2D() * (Island - 250) + FVector(0, 0, D.Z);
@@ -100,6 +104,7 @@ FVector AWindward::Reachable(const FVector& P) const
 
 FVector AWindward::Around(const FVector& From, const FVector& To) const
 {
+    if (Approach::In(From, ApproachCentre)) return To;
     // Everyone passes the great wall by its one opening.
     const FVector A = From - Middle, B = To - Middle;
     const bool bLeeA = A.X < WallX + 60, bLeeB = B.X < WallX + 60;
@@ -125,6 +130,11 @@ bool AWindward::InArena(const ACharacter* Who) const { return Who && Holds(Who->
 
 bool AWindward::SnapBlock(const FVector& P, FIntVector& Cell) const
 {
+    if (Approach::In(P, ApproachCentre))
+    {
+        if (FVector::Dist2D(P, ApproachCentre + FVector(250, 100, 0)) < 280) { Cell = CoverCell(); return true; }
+        return false;
+    }
     if (!Holds(P)) return false;
     // Pointing anywhere at a broken tower puts the next stone on it.
     for (int32 I = 0; I < 3; ++I)
@@ -139,6 +149,7 @@ bool AWindward::SnapBlock(const FVector& P, FIntVector& Cell) const
 bool AWindward::AllowsBlock(const FIntVector& Cell) const
 {
     const FVector M = ABlocks::Middle(Cell), D = M - Middle;
+    if (Approach::In(M, ApproachCentre)) return Cell == CoverCell();
     if (!Holds(M))
     {
         // Steps may climb right up to the gate's high basin, but not into it or the way through.
@@ -156,6 +167,7 @@ bool AWindward::AllowsBlock(const FIntVector& Cell) const
 
 TArray<FIntVector> AWindward::PlanBlocks(const FString& Shape, const FVector& Spot) const
 {
+    if (bApproach) return Planet->GetBlocks()->Has(CoverCell()) ? TArray<FIntVector>() : TArray<FIntVector>{CoverCell()};
     TArray<FIntVector> Cells;
     if (Shape == TEXT("wall") && Player)
     {
@@ -187,6 +199,26 @@ FVector AWindward::DecoySpot() const
 void AWindward::BeginPlay()
 {
     Super::BeginPlay();
+    Part(Approach::Walkway(PaleStone), TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre);
+    Block(ApproachCentre + FVector(0, 0, -70), FVector(Approach::HalfLength, Approach::HalfWidth, 70));
+    for (const float Side : {-1.f, 1.f}) Block(ApproachCentre + FVector(0, Side * Approach::HalfWidth, 160), FVector(Approach::HalfLength, 35, 160));
+    FShape Cover;
+    Slab(Cover, FVector(-700, 130, 150), FVector(70, 85, 150), DarkStone);
+    Part(Cover, TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre);
+    Block(ApproachCentre + FVector(-700, 130, 150), FVector(70, 85, 150));
+    Part(Approach::Mark(Sky), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ABlocks::Middle(CoverCell()) - FVector(0, 0, 58));
+    Part(Plants::Crystal(405, Sky), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(-1250, 280, 20));
+    ApproachVeil = Part(Doorway(Sky), TEXT("M_Glow"), RootComponent);
+    ApproachVeil->SetWorldLocation(ApproachCentre + FVector(1050, 0, 0));
+    ApproachGate = Block(ApproachCentre + FVector(1050, 0, 180), FVector(45, Approach::HalfWidth, 180));
+    Part(Doorway(Sky), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(1700, 0, 0));
+    ApproachLamp = Lamp(ApproachCentre + FVector(0, 300, 360), Sky, 25, 2000);
+    for (const float X : {-700.f, 250.f, 750.f})
+    {
+        UStaticMeshComponent* Streak = Part(Ribbon(FLinearColor(0.7f, 0.9f, 1, 0.5f), 8), TEXT("M_Glow"), RootComponent);
+        Streak->SetWorldLocationAndRotation(ApproachCentre + FVector(X, 440, 210), FRotator(0, -90, 0));
+        Streak->SetVisibility(false); ApproachStreaks.Add(Streak);
+    }
     FShape Rock;
     Turned(Rock, FVector::ZeroVector, {{-2600, 60}, {-1700, 520}, {-900, 1150}, {-260, 1720}, {-60, Island + 20}, {0, Island}, {0.1f, 1}}, 24, PaleStone);
     for (int32 I = 0; I < 6; ++I) Block(Middle + FVector(0, 0, -100), FVector(Island * 0.966f, Island * 0.259f, 100), I * 30);
@@ -236,6 +268,18 @@ void AWindward::BeginPlay()
     BuildGate(GatePlace(), APlanetWorld::WindBasin, TEXT("windward"), TEXT(""), 120, FLinearColor(0.7f, 0.9f, 1, 1), 480);
     Reset();
     if (FParse::Param(FCommandLine::Get(), TEXT("WindTest"))) { TestClock = 0; Planet->Progress.Skills.Append({TEXT("pour"), TEXT("set")}); }
+    FString ApproachMode;
+    if (FParse::Value(FCommandLine::Get(), TEXT("ApproachTest="), ApproachMode) && ApproachMode.Equals(TEXT("wind"), ESearchCase::IgnoreCase))
+    {
+        FString SavePath;
+        if (FParse::Value(FCommandLine::Get(), TEXT("SaveFile="), SavePath) && !SavePath.IsEmpty())
+        {
+            ApproachTestClock = 0; Planet->Progress.Skills.Append({TEXT("pour"), TEXT("set")});
+            Planet->Progress.Skills.Remove(TEXT("lift")); Planet->Progress.Beaten.Remove(TEXT("drift")); Planet->Progress.Gates.Remove(TEXT("wind_approach"));
+            Planet->Progress.Pack.FindOrAdd(TEXT("Lumenite")) = 100;
+        }
+        else { UE_LOG(LogWindward, Error, TEXT("APPROACH TEST requires -SaveFile=PATH")); FPlatformMisc::RequestExit(true); }
+    }
 }
 
 void AWindward::Reset()
@@ -269,14 +313,24 @@ void AWindward::Enter()
     if (AWanderer* W = Cast<AWanderer>(Player)) Planet->GetBlocks()->ClearIn(*this, Planet->Progress.Pack);
     Reset();
     bInside = true;
-    Send(Player, Middle + EntryPlace, 0);
-    if (Carl) { Send(Carl, Middle + EntryPlace + FVector(80, -230, 0), 0); Carl->Interrupt(TEXT("You and your friend entered the Windward and stand in the Lee, a quiet ledge behind a great wall. The Drift circles outside.")); }
-    Announce(TEXT("It has flown so long that it forgot how to land."));
+    bApproach = !Planet->CanLift() && !Planet->Progress.Beaten.Contains(TEXT("drift")) && !Planet->Progress.Gates.Contains(TEXT("wind_approach")) && TestClock < 0;
+    bShelteredGust = false; ApproachGust = 7; ApproachWarning = 0;
+    ApproachGate->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); ApproachVeil->SetVisibility(true);
+    if (bApproach)
+    {
+        FirstId = SeamId; EndId = SeamId + 1;
+        FDeposit& Seam = Planet->DepositsForDungeon()[SeamId];
+        Seam.Label = TEXT("Windbreak crystal seam"); Seam.Place = FTransform(FQuat::Identity, ApproachCentre + FVector(-1250, 280, -30), FVector(1.2f));
+    }
+    Send(Player, bApproach ? ApproachCentre + FVector(-1550, -100, 95) : Middle + EntryPlace, 0);
+    if (Carl) { Send(Carl, bApproach ? ApproachCentre + FVector(-1550, 100, 95) : Middle + EntryPlace + FVector(80, -230, 0), 0); Carl->Interrupt(bApproach ? TEXT("This is the Windbreak. We can wait behind the first stone, then set a block on the marked socket ahead. I can build it if you ask.") : TEXT("You and your friend entered the Windward and stand in the Lee, a quiet ledge behind a great wall. The Drift circles outside.")); }
+    Announce(bApproach ? TEXT("The wind gathers. Stone gives it nowhere to push.") : TEXT("It has flown so long that it forgot how to land."));
 }
 
 void AWindward::Leave()
 {
     bInside = false;
+    bApproach = false; FirstId = Bowls; EndId = VentId + 1;
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 560;
     const float Face = FVector(-G, 0).Rotation().Yaw;
     Send(Player, FVector(G, Planet->HeightAt(G.X, G.Y) + 120), Face);
@@ -287,12 +341,14 @@ void AWindward::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) Test(DeltaSeconds);
     if (!bInside)
     {
         if (TickGate(TEXT("This basin is out of reach, up on its pillar. Climb to it."))) Enter();
         return;
     }
+    if (bApproach) { TickApproach(DeltaSeconds); return; }
     TArray<FDeposit>& All = Planet->DepositsForDungeon();
     for (const int32 Id : {Silver, SeamId, VentId}) All[Id].Left = FMath::Min(All[Id].Full, All[Id].Left + 150 * DeltaSeconds);
 
@@ -315,6 +371,80 @@ void AWindward::Tick(float DeltaSeconds)
         bThrough = true;
         Announce(TEXT("You rose out of the Windward."));
         Leave();
+    }
+}
+
+void AWindward::TestApproach(float DeltaSeconds)
+{
+    const float Was = ApproachTestClock; ApproachTestClock += DeltaSeconds;
+    const auto ReachedTime = [&](float T) { return Was < T && ApproachTestClock >= T; };
+    if (ReachedTime(2)) Enter();
+    if (ReachedTime(4) && bApproach)
+    {
+        const FString Why = Planet->GetBlocks()->SetIn(CoverCell(), Planet->Progress.Pack);
+        UE_LOG(LogWindward, Display, TEXT("APPROACH TEST wind cover: %s"), Why.IsEmpty() ? TEXT("set") : *Why);
+        Send(Player, ABlocks::Middle(CoverCell()) + FVector(0, -210, 35), 0);
+    }
+    if (ReachedTime(10) && bShelteredGust) Send(Player, ApproachCentre + FVector(1500, 0, 95), 0);
+    if (ReachedTime(12))
+    {
+        const bool bPass = !bApproach && Planet->Progress.Gates.Contains(TEXT("wind_approach"));
+        UE_LOG(LogWindward, Display, TEXT("APPROACH TEST wind %s"), bPass ? TEXT("PASS") : TEXT("FAIL"));
+        ApproachTestClock = -1; FPlatformMisc::RequestExit(!bPass);
+    }
+}
+
+void AWindward::TickApproach(float DeltaSeconds)
+{
+    FDeposit& Seam = Planet->DepositsForDungeon()[SeamId];
+    Seam.Left = FMath::Min(Seam.Full, Seam.Left + 150 * DeltaSeconds);
+    const FVector P = Player->GetActorLocation() - ApproachCentre;
+    if (P.Z < -350 || P.X < -1800) { Leave(); return; }
+    if (!bShelteredGust)
+    {
+        const float Was = ApproachGust;
+        ApproachGust -= DeltaSeconds;
+        if (Was > 2.4f && ApproachGust <= 2.4f) { ApproachWarning = 2.4f; Announce(TEXT("The wind draws breath. Find stone before it blows.")); }
+        ApproachWarning = FMath::Max(0.f, ApproachWarning - DeltaSeconds);
+        ApproachLamp->SetIntensity(25 + 190 * (1 - ApproachWarning / 2.4f) * (ApproachWarning > 0 ? 1 : 0));
+        for (UStaticMeshComponent* Streak : ApproachStreaks)
+        {
+            Streak->SetVisibility(ApproachWarning > 0);
+            Streak->SetWorldScale3D(FVector(200 + 300 * (1 - ApproachWarning / 2.4f), 1, 1));
+        }
+        if (ApproachGust <= 0)
+        {
+            ApproachGust = 8;
+            const FVector Cover = ABlocks::Middle(CoverCell());
+            for (ACharacter* Who : {Player.Get(), Cast<ACharacter>(Carl.Get())})
+            {
+                if (!Who || !Approach::In(Who->GetActorLocation(), ApproachCentre)) continue;
+                const FVector D = Who->GetActorLocation() - ApproachCentre;
+                if (D.X < -1050) continue; // The west end is a safe regroup point.
+                const bool bFirst = FMath::Abs(D.X + 700) < 240 && D.Y < 100;
+                const bool bSecond = Planet->GetBlocks()->Has(CoverCell()) && FVector::Dist2D(Who->GetActorLocation(), Cover + FVector(0, -210, 0)) < 300;
+                if (bSecond) bShelteredGust = true;
+                if (bFirst || bSecond) continue;
+                Send(Who, ApproachCentre + FVector(-1450, Who == Player ? -100 : 100, 95), 0);
+                if (Who == Player) Announce(TEXT("The gust carried you back to shelter. The crystal seam will refill."));
+            }
+            if (bShelteredGust)
+            {
+                ApproachGate->SetCollisionEnabled(ECollisionEnabled::NoCollision); ApproachVeil->SetVisibility(false);
+                for (UStaticMeshComponent* Streak : ApproachStreaks) Streak->SetVisibility(false);
+                ApproachLamp->SetIntensity(25);
+                Announce(TEXT("The set stone took the gust. The way to the Lee is open."));
+            }
+        }
+    }
+    if (P.X > 1450 && bShelteredGust)
+    {
+        Planet->Progress.Gates.Add(TEXT("wind_approach"));
+        Planet->GetBlocks()->ClearIn(*this, Planet->Progress.Pack);
+        Reset(); bApproach = false; FirstId = Bowls; EndId = VentId + 1;
+        Send(Player, Middle + EntryPlace, 0);
+        if (Carl) { Send(Carl, Middle + EntryPlace + FVector(80, -230, 0), 0); Carl->Interrupt(TEXT("We sheltered and crossed the Windbreak. The Drift circles beyond the Lee.")); }
+        Announce(TEXT("It has flown so long that it forgot how to land."));
     }
 }
 
@@ -493,6 +623,16 @@ void AWindward::Pose(float DeltaSeconds)
 TSharedRef<FJsonObject> AWindward::Describe() const
 {
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    if (bApproach)
+    {
+        O->SetStringField(TEXT("place"), TEXT("the Windbreak, before the Windward"));
+        O->SetStringField(TEXT("task"), TEXT("The south end is safe. The first stone shelters against gusts from the east. Mine the renewable crystal seam (id 28), set one block on the glowing socket ahead, and let either friend stand west of it through a gust. Then cross north. Either friend can build or shelter."));
+        O->SetStringField(TEXT("next_gust"), FString::Printf(TEXT("in %d seconds"), FMath::CeilToInt32(FMath::Max(0.f, ApproachGust))));
+        O->SetBoolField(TEXT("cover_set"), Planet->GetBlocks()->Has(CoverCell()));
+        O->SetBoolField(TEXT("crossing_open"), bShelteredGust);
+        O->SetStringField(TEXT("event"), Event); O->SetNumberField(TEXT("event_id"), EventId);
+        return O;
+    }
     O->SetStringField(TEXT("place"), TEXT("the Windward"));
     O->SetStringField(TEXT("the_drift"), bLanded ? TEXT("landed and asleep; the wind has stopped") : !bAwake ? TEXT("circling outside; it wakes when your friend steps past the great wall") : Perch != INDEX_NONE && bArrived ? *FString::Printf(TEXT("sitting on the %s tower for %d more seconds: pour Mercuria into its bowl now"), TowerNames[Perch], FMath::CeilToInt32(Sits)) : Perch != INDEX_NONE ? *FString::Printf(TEXT("coming down to the %s tower"), TowerNames[Perch]) : TEXT("circling and blowing gusts"));
     const TSharedRef<FJsonObject> T = MakeShared<FJsonObject>();

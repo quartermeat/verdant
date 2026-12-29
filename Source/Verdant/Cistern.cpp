@@ -147,6 +147,7 @@ void ACistern::Tick(float DeltaSeconds)
     if (P.X > HalfLong - 210 && FMath::Abs(P.Y) < 170 && P.Z > 0)
     {
         bCrossed = true;
+        Planet->Progress.Beaten.Add(TEXT("cistern"));
         Announce(TEXT("You crossed the Cistern together. Pour is yours."));
         Leave();
     }

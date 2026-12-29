@@ -1,4 +1,5 @@
 #include "WardenHall.h"
+#include "Approach.h"
 #include "Camera/PlayerCameraManager.h"
 #include "Cistern.h"
 #include "Companion.h"
@@ -24,6 +25,7 @@ namespace
 {
     // The room, in centimetres around its floor's centre. High up, it is clear of the ground and its thick low fog.
     const FVector Centre(0, 0, 80000);
+    const FVector ApproachCentre(0, -8500, 80000);
     constexpr float Radius = 3000, Tall = 1500, LedgeTop = 500, LedgeEdge = -2100, LedgeHalf = 700;
     constexpr int32 Sides = 16;
 
@@ -116,17 +118,34 @@ AWardenHall::AWardenHall()
     Torso->SetupAttachment(Warden);
 }
 
-bool AWardenHall::Contains(const FVector& P) { return P.Z > Centre.Z - 3000 && FVector::Dist2D(P, Centre) < Radius + 500; }
-bool AWardenHall::InArena(const FVector& P) { return Contains(P) && P.Z < Centre.Z + LedgeTop - 50; }
+bool AWardenHall::Contains(const FVector& P) { return (P.Z > Centre.Z - 3000 && FVector::Dist2D(P, Centre) < Radius + 500) || Approach::In(P, ApproachCentre); }
+bool AWardenHall::InArena(const FVector& P) { return FVector::Dist2D(P, Centre) < Radius + 500 && P.Z > Centre.Z - 3000 && P.Z < Centre.Z + LedgeTop - 50; }
 FVector AWardenHall::ClampInside(const FVector& P)
 {
+    if (Approach::In(P, ApproachCentre)) return ApproachCentre + FVector(FMath::Clamp(P.X - ApproachCentre.X, -1600.0, 1600.0), FMath::Clamp(P.Y - ApproachCentre.Y, -420.0, 420.0), P.Z - ApproachCentre.Z);
     const FVector D = (P - Centre) * FVector(1, 1, 0);
     return Centre + D.GetClampedToMaxSize(Radius - 350);
+}
+FVector AWardenHall::Clamp(const FVector& P) const
+{
+    if (bApproach) return ApproachCentre + FVector(FMath::Clamp(P.X - ApproachCentre.X, -1600.0, 1600.0), FMath::Clamp(P.Y - ApproachCentre.Y, -420.0, 420.0), P.Z - ApproachCentre.Z);
+    return ClampInside(P);
 }
 
 void AWardenHall::BeginPlay()
 {
     Super::BeginPlay();
+
+    Part(Approach::Walkway(Stone), TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre);
+    Block(ApproachCentre + FVector(0, 0, -70), FVector(Approach::HalfLength, Approach::HalfWidth, 70));
+    for (const float Side : {-1.f, 1.f}) Block(ApproachCentre + FVector(0, Side * Approach::HalfWidth, 160), FVector(Approach::HalfLength, 35, 160));
+    for (int32 I = 0; I < 2; ++I)
+        Part(Approach::Mark(PoolColors[I]), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(-480, I ? 290 : -290, 8));
+    ApproachVeil = Part(Doorway(FLinearColor(0.15f, 0.5f, 0.9f, 0.7f)), TEXT("M_Glow"), RootComponent);
+    ApproachVeil->SetWorldLocation(ApproachCentre + FVector(350, 0, 0));
+    ApproachGate = Block(ApproachCentre + FVector(350, 0, 180), FVector(45, Approach::HalfWidth, 180));
+    Part(Doorway(FLinearColor(0.75f, 0.85f, 1, 0.8f)), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(1700, 0, 0));
+    Lamp(ApproachCentre + FVector(-480, 0, 300), FLinearColor(0.4f, 0.7f, 1), 50, 1700);
 
     Part(Room(), TEXT("M_Ground"), RootComponent)->SetWorldLocation(Centre);
     Block(Centre - FVector(0, 0, 100), FVector(Radius + 300, Radius + 300, 100));
@@ -182,6 +201,17 @@ void AWardenHall::BeginPlay()
     if (FParse::Param(FCommandLine::Get(), TEXT("FightWatch"))) { TestClock = 0; bTestWatch = true; }
     if (FParse::Param(FCommandLine::Get(), TEXT("FightExit"))) { TestClock = 0; bTestExit = true; }
     if (FParse::Param(FCommandLine::Get(), TEXT("FightSolo"))) { TestClock = 0; bTestSolo = true; }
+    FString ApproachMode;
+    const bool bApproachTest = FParse::Value(FCommandLine::Get(), TEXT("ApproachTest="), ApproachMode);
+    if ((bApproachTest && ApproachMode.Equals(TEXT("hall"), ESearchCase::IgnoreCase)) || (!bApproachTest && FParse::Param(FCommandLine::Get(), TEXT("ApproachTest"))))
+    {
+        FString SavePath;
+        if (FParse::Value(FCommandLine::Get(), TEXT("SaveFile="), SavePath) && !SavePath.IsEmpty())
+        {
+            ApproachTestClock = 0; Planet->Progress.Gates.Remove(TEXT("hall_approach")); Planet->Progress.Skills.Remove(TEXT("pour"));
+        }
+        else { UE_LOG(LogWarden, Error, TEXT("APPROACH TEST requires -SaveFile=PATH")); FPlatformMisc::RequestExit(true); }
+    }
 }
 
 void AWardenHall::Reset()
@@ -236,14 +266,20 @@ void AWardenHall::Enter()
     Reset();
     bInside = true;
     Planet->SetIndoors(true);
-    Send(Player, LedgeSpot(0), 0);
-    if (Carl) { Send(Carl, LedgeSpot(-220), 0); Carl->Interrupt(TEXT("You and your friend entered the Warden's hall and stand on the safe ledge.")); }
-    Announce(TEXT("While its waters run, the Warden cannot break."));
+    bApproach = !Planet->CanPour() && !Planet->Progress.Gates.Contains(TEXT("hall_approach")) && TestClock < 0;
+    EndId = bApproach ? 0 : APlanetWorld::WardenDeposits;
+    StoneHold[0] = StoneHold[1] = ApproachOpen = 0; bApproachPassed = false;
+    ApproachGate->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); ApproachVeil->SetVisibility(true);
+    Send(Player, bApproach ? ApproachCentre + FVector(-1450, 120, 95) : LedgeSpot(0), 0);
+    if (Carl) { Send(Carl, bApproach ? ApproachCentre + FVector(-1450, -120, 95) : LedgeSpot(-220), 0); Carl->Interrupt(bApproach ? TEXT("Two floor stones open the way. I can stand on either stone when you ask; then we can cross together.") : TEXT("You and your friend entered the Warden's hall and stand on the safe ledge.")); }
+    Announce(bApproach ? TEXT("Two stones. Two friends. The way waits for both.") : TEXT("While its waters run, the Warden cannot break."));
 }
 
 void AWardenHall::Leave()
 {
     bInside = false;
+    bApproach = false;
+    EndId = APlanetWorld::WardenDeposits;
     Planet->SetIndoors(false);
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 500;
     const FVector2D Look = State == EMood::Fallen ? ACistern::GatePlace() - G : -G;
@@ -257,6 +293,7 @@ void AWardenHall::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) TestFight(DeltaSeconds);
     const FVector P = Player->GetActorLocation();
     if (!bInside)
@@ -265,6 +302,7 @@ void AWardenHall::Tick(float DeltaSeconds)
         if (FVector2D::Distance(FVector2D(P), G) < 170 && P.Z < Centre.Z - 5000) Enter();
         return;
     }
+    if (bApproach) { TickApproach(DeltaSeconds); return; }
     if (P.Z > Centre.Z + LedgeTop && P.X < Centre.X - 2770 && FMath::Abs(P.Y - Centre.Y) < 170) { Leave(); return; }
     if (State == EMood::Fallen && InArena(P) && P.X < Centre.X + LedgeEdge + 130 && FMath::Abs(P.Y - Centre.Y) < 170) { Leave(); return; }
     if (!bFriendDown && InArena(P)) { bFriendDown = true; if (State != EMood::Fallen) Announce(TEXT("Your friend dropped into the arena. The fight is on.")); }
@@ -272,6 +310,62 @@ void AWardenHall::Tick(float DeltaSeconds)
     TickWarden(DeltaSeconds);
     TickWave(DeltaSeconds);
     Pose(DeltaSeconds);
+}
+
+FVector AWardenHall::ApproachStone(bool bNorth) const
+{
+    return ApproachCentre + FVector(-480, bNorth ? 290 : -290, 0);
+}
+
+void AWardenHall::TickApproach(float DeltaSeconds)
+{
+    const FVector P = Player->GetActorLocation() - ApproachCentre;
+    if (P.Z < -350 || P.X < -1800) { Leave(); return; }
+    for (int32 I = 0; I < 2; ++I)
+    {
+        const FVector Plate = ApproachStone(I == 1);
+        const bool bOn = Approach::On(Player->GetActorLocation(), Plate, 260) || (Carl && Approach::On(Carl->GetActorLocation(), Plate, 260));
+        StoneHold[I] = bOn ? 9.f : FMath::Max(0.f, StoneHold[I] - DeltaSeconds);
+    }
+    if (ApproachOpen <= 0 && StoneHold[0] > 0 && StoneHold[1] > 0)
+    {
+        ApproachOpen = 24;
+        ApproachGate->SetCollisionEnabled(ECollisionEnabled::NoCollision); ApproachVeil->SetVisibility(false);
+        Announce(TEXT("Both stones answered. The passage is open; come through."));
+    }
+    if (ApproachOpen > 0 && (ApproachOpen -= DeltaSeconds) <= 0)
+    {
+        ApproachGate->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); ApproachVeil->SetVisibility(true);
+    }
+    if (ApproachOpen > 0 && P.X > 550) bApproachPassed = true;
+    if (P.X > 1500 && bApproachPassed)
+    {
+        Planet->Progress.Gates.Add(TEXT("hall_approach")); bApproach = false; EndId = APlanetWorld::WardenDeposits;
+        Send(Player, LedgeSpot(0), 0);
+        if (Carl) { Send(Carl, LedgeSpot(-220), 0); Carl->Interrupt(TEXT("We crossed the Two Stones together. The Warden waits below the ledge.")); }
+        Announce(TEXT("While its waters run, the Warden cannot break."));
+    }
+}
+
+void AWardenHall::TestApproach(float DeltaSeconds)
+{
+    const float Was = ApproachTestClock; ApproachTestClock += DeltaSeconds;
+    const auto At = [&](float T) { return Was < T && ApproachTestClock >= T; };
+    if (At(2)) Enter();
+    if (At(4) && bApproach)
+    {
+        Send(Player, ApproachCentre + FVector(-480, 290, 95), 0);
+        if (Carl) Send(Carl, ApproachCentre + FVector(-480, -290, 95), 0);
+    }
+    if (At(5) && bApproach && !Carl) Send(Player, ApproachCentre + FVector(-480, -290, 95), 0);
+    if (At(6) && bApproach) Send(Player, ApproachCentre + FVector(650, 0, 95), 0);
+    if (At(7) && bApproach) Send(Player, ApproachCentre + FVector(1550, 0, 95), 0);
+    if (At(9))
+    {
+        const bool bPass = !bApproach && Planet->Progress.Gates.Contains(TEXT("hall_approach"));
+        UE_LOG(LogWarden, Display, TEXT("APPROACH TEST hall %s"), bPass ? TEXT("PASS") : TEXT("FAIL"));
+        ApproachTestClock = -1; FPlatformMisc::RequestExit(!bPass);
+    }
 }
 
 void AWardenHall::TickPools(float DeltaSeconds)
@@ -332,6 +426,7 @@ void AWardenHall::TickWarden(float DeltaSeconds)
         Exit->SetVisibility(true); ExitLamp->SetVisibility(true);
         const bool bFirst = !Planet->CanPour();
         Planet->Progress.Skills.Add(TEXT("pour"));
+        Planet->Progress.Beaten.Add(TEXT("warden"));
         Announce(bFirst ? TEXT("The Warden's heart gives you Pour. You can put back what you took.") : TEXT("The Warden has fallen. A green door opens below the ledge."));
     }
 
@@ -412,6 +507,16 @@ TSharedRef<FJsonObject> AWardenHall::Describe() const
     const TArray<FDeposit>& All = Planet->AllDeposits();
     const double Now = GetWorld()->GetTimeSeconds();
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    if (bApproach)
+    {
+        O->SetStringField(TEXT("place"), TEXT("Two Stones, before the Warden"));
+        O->SetStringField(TEXT("task"), TEXT("Two stones ahead. Use stand north for the right stone or stand south for the left. Have your friend step on the other. Each remembers a step for nine seconds. Cross forward (compass north). South returns outside."));
+        O->SetStringField(TEXT("south_stone"), StoneHold[0] > 0 ? TEXT("pressed") : TEXT("waiting"));
+        O->SetStringField(TEXT("north_stone"), StoneHold[1] > 0 ? TEXT("pressed") : TEXT("waiting"));
+        O->SetStringField(TEXT("gate"), ApproachOpen > 0 ? TEXT("open") : TEXT("closed"));
+        O->SetStringField(TEXT("event"), Event); O->SetNumberField(TEXT("event_id"), EventId);
+        return O;
+    }
     O->SetStringField(TEXT("place"), TEXT("the Warden's hall"));
     O->SetStringField(TEXT("inscription"), TEXT("While its waters run, the Warden cannot break."));
     O->SetStringField(TEXT("warden"), Mood());

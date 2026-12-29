@@ -1,5 +1,7 @@
 #include "Companion.h"
 #include "Blocks.h"
+#include "BellYard.h"
+#include "Stonehenge.h"
 #include "Camera/CameraComponent.h"
 #include "EngineUtils.h"
 #include "Components/CapsuleComponent.h"
@@ -98,6 +100,7 @@ void ACompanion::BeginPlay()
 {
     Super::BeginPlay();
     Planet = Cast<APlanetWorld>(UGameplayStatics::GetActorOfClass(this, APlanetWorld::StaticClass()));
+    Session = FGuid::NewGuid().ToString();
     Body->SetStaticMesh(Plants::Robot().Build(this));
     Tool->SetStaticMesh(Plants::MiningTool().Build(this));
     Beam->SetStaticMesh(Plants::Beam().Build(this));
@@ -192,6 +195,21 @@ void ACompanion::AddLine(FChatLine::EWho Who, const FString& Text)
 void ACompanion::Tell(const FString& Text)
 {
     AddLine(FChatLine::Friend, Text);
+    LastRequest = LineCount;
+    // Interrupt even a model call in flight. Reject its stale action below.
+    FString Words = Text.ToLower().TrimStartAndEnd();
+    for (const TCHAR* Mark : {TEXT(","), TEXT("."), TEXT("!"), TEXT("?")}) Words.ReplaceInline(Mark, TEXT(""));
+    Words.RemoveFromStart(TEXT("carl "));
+    Words.RemoveFromStart(TEXT("please "));
+    Words.RemoveFromEnd(TEXT(" carl"));
+    Words.RemoveFromEnd(TEXT(" please"));
+    if (Words == TEXT("stop") || Words == TEXT("wait") || Words == TEXT("stay") || Words == TEXT("hold on"))
+    {
+        SetThinking(false);
+        Order = EOrder::Wait;
+        Doing = TEXT("waiting for you");
+        GetCharacterMovement()->StopMovementImmediately();
+    }
     if (!IsAwake()) AddLine(FChatLine::Notice, TEXT("Carl is asleep and can't hear you. His model or his program isn't running."));
 }
 
@@ -207,6 +225,17 @@ void ACompanion::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!Planet) return;
+    // Loaded victories are progress, not observations of this session.
+    if (!bBaseline) { Completed = Planet->Progress.Beaten; bBaseline = true; }
+    for (const FString& Key : Planet->Progress.Beaten)
+        if (!Completed.Contains(Key))
+        {
+            Completed.Add(Key);
+            Observe(TEXT("pair"), Key, TEXT("complete"), TEXT("completed"));
+        }
+    if (Planet->AllDeposits().Num() >= 3)
+        for (int32 I = 0; I < 3; ++I)
+            if (Planet->AllDeposits()[I].Left >= Planet->AllDeposits()[I].Full) Drainers[I] = 0;
     const float Clock = GetWorld()->GetTimeSeconds();
     if ((UntilListen -= DeltaSeconds) <= 0) { UntilListen = 3; Listen(); }
     Beam->SetVisibility(false);
@@ -216,13 +245,23 @@ void ACompanion::Tick(float DeltaSeconds)
     FVector P = GetActorLocation();
     if (const float Floor = Planet->HeightAt(P.X, P.Y); P.Z < Floor) { P.Z = Floor + 90; TeleportTo(P, GetActorRotation(), false, true); }
 
-    if (Order != EOrder::None && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
+    if (Order != EOrder::None && Order != EOrder::Wait && !IsAwake()) Finish(TEXT("Stopped: the mind went quiet."));
     if (Order != EOrder::None && Order != EOrder::Follow && Order != EOrder::Wait && Order != EOrder::Draw && !(Order == EOrder::Pour && ADungeon::At(GetWorld(), GetActorLocation())) && (TimeLeft -= DeltaSeconds) <= 0)
         Finish(FString::Printf(TEXT("Gave up %s: it took too long. The way may be blocked."), *Doing));
 
     if (Order == EOrder::Walk)
     {
         if (WalkToward(Goal, StopWithin, DeltaSeconds)) Finish(TEXT("Arrived."));
+    }
+    else if (Order == EOrder::Stand)
+    {
+        if (!GetHall() || !Hall->IsApproach()) Finish(TEXT("Left Two Stones."));
+        else if (WalkToward(Goal, 105, DeltaSeconds))
+        {
+            Order = EOrder::Wait;
+            Doing = TEXT("holding a floor stone");
+            GetCharacterMovement()->StopMovementImmediately();
+        }
     }
     else if (Order == EOrder::Follow)
     {
@@ -258,6 +297,7 @@ void ACompanion::Tick(float DeltaSeconds)
 
     else if (Order == EOrder::Pour) TickPour(DeltaSeconds);
     else if (Order == EOrder::Build) TickBuild(DeltaSeconds);
+    else if (Order == EOrder::Restore) TickRestore(DeltaSeconds);
     else if (Order == EOrder::Lift) TickLift(DeltaSeconds);
     else if (Order == EOrder::Draw)
     {
@@ -279,8 +319,16 @@ void ACompanion::Tick(float DeltaSeconds)
 
 bool ACompanion::InReach(int32 Id) const
 {
-    if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation())) return Id >= Room->FirstId && Id < Room->EndId;
-    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id == APlanetWorld::SluiceBasin || Id == APlanetWorld::WindBasin || Id >= APlanetWorld::DungeonDeposits;
+    if (const ADungeon* Room = ADungeon::At(GetWorld(), GetActorLocation()))
+    {
+        if (const AWardenHall* Warden = Cast<AWardenHall>(Room); Warden && Warden->IsApproach()) return false;
+        if (Id < Room->FirstId || Id >= Room->EndId) return false;
+        // An approach and its boss arena share the same dungeon actor.
+        const FVector At = Planet->AllDeposits()[Id].Place.GetLocation();
+        return FVector::Dist(GetActorLocation(), At) < 7500;
+    }
+    return Id == APlanetWorld::GateBasin || Id == APlanetWorld::GardenBasin || Id == APlanetWorld::SluiceBasin || Id == APlanetWorld::WindBasin ||
+        Id == APlanetWorld::BellBasin || (Id >= APlanetWorld::RingStart && Id < APlanetWorld::RingStart + 8) || Id >= APlanetWorld::DungeonDeposits;
 }
 
 void ACompanion::TickPour(float DeltaSeconds)
@@ -337,6 +385,28 @@ void ACompanion::TickBuild(float DeltaSeconds)
     ToSet.RemoveAt(0);
 }
 
+void ACompanion::TickRestore(float DeltaSeconds)
+{
+    AStonehenge* Ring = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass()));
+    if (!Ring || Ring->Next() != RestoreStep || ADungeon::At(GetWorld(), GetActorLocation()))
+    {
+        Finish(TEXT("The arch has changed. Check the next step."));
+        return;
+    }
+    const FVector Target = Ring->Target();
+    if (!WalkToward(Target, 500, DeltaSeconds)) return;
+    const FVector Eye = GetActorLocation() + FVector(0, 0, 65), Aim = (Target - Eye).GetSafeNormal();
+    const bool bLift = RestoreStep == TEXT("lift");
+    const bool bTried = bLift ? Ring->TryLift(Eye, Aim, DeltaSeconds) : Ring->TrySet(Eye, Aim);
+    if (Ring->Next() != RestoreStep)
+    {
+        Observe(TEXT("carl"), TEXT("Stonehenge"), RestoreStep, bLift ? TEXT("raised") : TEXT("supported"));
+        Finish(bLift ? TEXT("Raised the lintel.") : TEXT("Set the support."));
+    }
+    else if (!bTried || !bLift || (Lifting += DeltaSeconds) > 3)
+        Finish(bLift ? TEXT("Could not lift. Check gas and reach.") : TEXT("Could not set. Check solids and reach."));
+}
+
 void ACompanion::TickLift(float DeltaSeconds)
 {
     ABlocks* Blocks = Planet->GetBlocks();
@@ -346,7 +416,7 @@ void ACompanion::TickLift(float DeltaSeconds)
     const int32 Gas = Planet->SpendGas(Planet->Progress.Pack, DeltaSeconds);
     if (Gas == INDEX_NONE) { Finish(TEXT("You have no gas left to lift with. Mine Aether or Mistral.")); return; }
     ShowBeam(Blocks->Where(Index), Planet->Kind(Gas).Color);
-    if ((!Blocks->Lift(Index, DeltaSeconds) && Lifting > 0.5f) || (Lifting += DeltaSeconds) > 3.2f) Finish(TEXT("You lifted it. It hangs for a few seconds, then sinks."));
+    if ((!Blocks->Lift(Index, DeltaSeconds) && Lifting > 0.5f) || (Lifting += DeltaSeconds) > 3.2f) Finish(TEXT("Finished lifting. Check the block before stepping off."));
 }
 
 int32 ACompanion::NextInFight()
@@ -419,8 +489,32 @@ void ACompanion::UseTool(int32 Index, float DeltaSeconds)
     Target.Point = D.Place.GetLocation() + FVector(0, 0, 60 * D.Place.GetScale3D().X);
     const FResourceKind& Kind = Planet->Kind(D.Kind);
     const float Taken = Planet->Mine(Target, DeltaSeconds);
+    RecordMining(Index, Taken, true);
     Planet->Progress.Pack.FindOrAdd(Kind.Name) += Taken; Gathered += Taken;
     ShowBeam(Target.Point, Kind.Color);
+}
+
+void ACompanion::RecordMining(int32 Index, float Taken, bool bCarl)
+{
+    if (!Planet || Taken <= 0 || Index < 0 || Index >= 3) return;
+    const FDeposit& Pool = Planet->AllDeposits()[Index];
+    Drainers[Index] |= bCarl ? 1 : 2;
+    if (Pool.Left > 0) return;
+    Observe(Drainers[Index] == 3 ? TEXT("pair") : bCarl ? TEXT("carl") : TEXT("friend"),
+            TEXT("Warden"), Pool.Label, TEXT("drained"));
+    Drainers[Index] = 0;
+}
+
+void ACompanion::Observe(const FString& ActorName, const FString& Place, const FString& Action, const FString& Result)
+{
+    const auto Event = MakeShared<FJsonObject>();
+    Event->SetNumberField(TEXT("id"), ++ObservationCount);
+    Event->SetStringField(TEXT("actor"), ActorName);
+    Event->SetStringField(TEXT("place"), Place);
+    Event->SetStringField(TEXT("action"), Action);
+    Event->SetStringField(TEXT("result"), Result);
+    Observations.Add(MakeShared<FJsonValueObject>(Event));
+    if (Observations.Num() > 32) Observations.RemoveAt(0);
 }
 
 void ACompanion::ShowBeam(const FVector& To, const FLinearColor& Color)
@@ -438,6 +532,20 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     HeardAt = GetWorld()->GetRealTimeSeconds();
     const FVector Here = GetActorLocation();
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    O->SetStringField(TEXT("session"), Session);
+    O->SetBoolField(TEXT("alternate_save"), FCString::Stristr(FCommandLine::Get(), TEXT("-SaveFile=")) != nullptr || FCString::Stristr(FCommandLine::Get(), TEXT("-CarlPort=")) != nullptr);
+    O->SetNumberField(TEXT("request_id"), LastRequest);
+    O->SetArrayField(TEXT("observations"), Observations);
+    const auto ListNames = [](const TSet<FString>& Names)
+    {
+        TArray<TSharedPtr<FJsonValue>> Values;
+        for (const FString& Name : Names) Values.Add(MakeShared<FJsonValueString>(Name));
+        return Values;
+    };
+    O->SetArrayField(TEXT("completed"), ListNames(Planet->Progress.Beaten));
+    O->SetArrayField(TEXT("open_gates"), ListNames(Planet->Progress.Gates));
+    O->SetArrayField(TEXT("practiced"), ListNames(Planet->Progress.Learned));
+    O->SetBoolField(TEXT("waiting"), Order == EOrder::Wait);
     O->SetBoolField(TEXT("busy"), Order != EOrder::None);
     O->SetNumberField(TEXT("order"), OrderCount);
     O->SetStringField(TEXT("doing"), Doing);
@@ -452,6 +560,8 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     const ADungeon* Room = ADungeon::At(GetWorld(), Here);
     const bool bIndoors = Room != nullptr;
     if (Room) O->SetObjectField(TEXT("hall"), Room->Describe());
+    else if (const AStonehenge* Ring = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass())))
+        O->SetObjectField(TEXT("stonehenge"), Ring->Describe());
     O->SetBoolField(TEXT("can_pour"), Planet->CanPour());
     O->SetBoolField(TEXT("can_set"), Planet->CanSet());
     O->SetBoolField(TEXT("can_lift"), Planet->CanLift());
@@ -465,7 +575,7 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
     for (TPair<int32, TArray<TPair<float, int32>>>& Kind : Near)
     {
         Kind.Value.Sort([](const auto& A, const auto& B) { return A.Key < B.Key; });
-        for (int32 N = 0; N < FMath::Min(bIndoors ? 8 : 2, Kind.Value.Num()); ++N)
+        for (int32 N = 0; N < FMath::Min(bIndoors || Kind.Key == INDEX_NONE ? 16 : 2, Kind.Value.Num()); ++N)
         {
             const FDeposit& D = All[Kind.Value[N].Value];
             const TSharedRef<FJsonObject> E = MakeShared<FJsonObject>();
@@ -542,6 +652,11 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     const auto Refuse = [&](const TCHAR* Why) { Out->SetStringField(TEXT("error"), Why); Reply(Done, Out); return true; };
     if (!In) return Refuse(TEXT("not JSON"));
 
+    double RequestId;
+    FString RequestSession;
+    if ((In->TryGetNumberField(TEXT("request_id"), RequestId) && RequestId != LastRequest) ||
+        (In->TryGetStringField(TEXT("session"), RequestSession) && RequestSession != Session))
+        return Refuse(TEXT("interrupted by new words"));
     FString Action, Say, Toward;
     In->TryGetStringField(TEXT("action"), Action);
     In->TryGetStringField(TEXT("say"), Say);
@@ -592,6 +707,8 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
     {
         FString Shape = TEXT("block");
         In->TryGetStringField(TEXT("shape"), Shape);
+        if (Shape != TEXT("block") && Shape != TEXT("steps") && Shape != TEXT("bridge") && Shape != TEXT("wall"))
+            return Refuse(TEXT("choose a block, steps, a bridge or a wall. Use restore at Stonehenge"));
         const ACharacter* Friend = UGameplayStatics::GetPlayerCharacter(this, 0);
         if (!Planet->CanSet()) return Refuse(TEXT("you can not set blocks yet: the Husk holds that ability"));
         if (!Friend) return Refuse(TEXT("your friend is not here"));
@@ -612,11 +729,49 @@ bool ACompanion::OnAct(const FHttpServerRequest& Request, const FHttpResultCallb
         if (!Room->WantsDecoy()) return Refuse(TEXT("the Drift is not awake yet. Wait until your friend steps past the wall, then draw"));
         Order = EOrder::Draw; Goal = Room->DecoySpot(); Doing = TEXT("drawing the wind");
     }
+    else if (Action == TEXT("stand"))
+    {
+        const AWardenHall* Warden = Cast<AWardenHall>(Room);
+        In->TryGetStringField(TEXT("direction"), Toward);
+        if (!Warden || !Warden->IsApproach() || (Toward != TEXT("north") && Toward != TEXT("south")))
+            return Refuse(TEXT("choose north or south in Two Stones"));
+        Goal = Warden->ApproachStone(Toward == TEXT("north"));
+        Order = EOrder::Stand;
+        Doing = TEXT("walking to the ") + Toward + TEXT(" stone");
+    }
+    else if (Action == TEXT("ride"))
+    {
+        const ABellYard* Yard = Cast<ABellYard>(Room);
+        if (!Yard || !Yard->BoardCarl()) return Refuse(TEXT("cannot board the Bell Yard block now"));
+        Order = EOrder::Wait;
+        Doing = TEXT("waiting on the block");
+    }
+    else if (Action == TEXT("restore") || Action == TEXT("replay"))
+    {
+        AStonehenge* Ring = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass()));
+        if (Room || !Ring) return Refuse(TEXT("return outside to Stonehenge first"));
+        if (Action == TEXT("replay"))
+        {
+            if (!Ring->Replay()) return Refuse(TEXT("the circle is not complete"));
+            Finish(TEXT("Replayed the restoration."));
+        }
+        else
+        {
+            FString Step = Ring->Next();
+            In->TryGetStringField(TEXT("shape"), Step);
+            if (Step != Ring->Next() || (Step != TEXT("lift") && Step != TEXT("set")))
+                return Refuse(TEXT("check the next arch step. Use pour for the channel"));
+            if (Step == TEXT("lift") ? !Planet->CanLift() : !Planet->CanSet()) return Refuse(TEXT("skill not yet learned"));
+            RestoreStep = Step; Order = EOrder::Restore; Lifting = 0; Goal = Ring->Target();
+            Doing = TEXT("restoring the arch: ") + Step;
+        }
+    }
     else if (Action == TEXT("lift"))
     {
         const AWanderer* Friend = Cast<AWanderer>(UGameplayStatics::GetPlayerCharacter(this, 0));
         if (!Planet->CanLift()) return Refuse(TEXT("you can not lift yet: the Drift holds that ability"));
-        const int32 Block = !Friend ? INDEX_NONE : Planet->GetBlocks()->Under(Friend) != INDEX_NONE ? Planet->GetBlocks()->Under(Friend) : Friend->Target.Block;
+        int32 Block = !Friend ? INDEX_NONE : Planet->GetBlocks()->Under(Friend) != INDEX_NONE ? Planet->GetBlocks()->Under(Friend) : Friend->Target.Block;
+        if (const ABellYard* Yard = Cast<ABellYard>(Room); Yard && Block == INDEX_NONE) Block = Yard->LessonBlock();
         if (Block == INDEX_NONE) return Refuse(TEXT("your friend has to stand on a block or point at one"));
         Order = EOrder::Lift; Lifting = 0; ToLift = Planet->GetBlocks()->CellAt(Block); Goal = ABlocks::Middle(ToLift); Doing = TEXT("lifting a block");
     }

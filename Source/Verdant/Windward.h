@@ -5,7 +5,7 @@
 class UBoxComponent;
 
 /**
- * The third dungeon's gate, planning ledge, boss and way out (docs/DUNGEON-3.md, rooms 1, 5, 6 and 7), on an island in the open sky.
+ * The third dungeon's Windbreak, gate, planning ledge, boss and way out (docs/DUNGEON-3.md), on an island in the open sky.
  * The Drift has forgotten how to land. Three blocks mend a broken tower and it comes down to try it; Mercuria in the bowl below then holds one of
  * its three tethers. Its gusts throw whoever stands in the open; a block between stops them. With all three held it lands, and gives Lift.
  */
@@ -31,7 +31,7 @@ public:
     virtual bool WantsDecoy() const override { return bAwake && !bLanded; }
     virtual FVector DecoySpot() const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
-    virtual int32 Tune() const override { return bLanded ? 0 : 4; }
+    virtual int32 Tune() const override { return bApproach || bLanded ? 0 : 4; }
     virtual float Tension() const override { return !bAwake || bLanded ? 0 : 0.7f + 0.1f * Held(); }
 
 private:
@@ -42,6 +42,8 @@ private:
     void TickWind(float DeltaSeconds);
     void Pose(float DeltaSeconds);
     void Test(float DeltaSeconds);
+    void TickApproach(float DeltaSeconds);
+    void TestApproach(float DeltaSeconds);
     /** Blocks of a tower's three that stand. */
     int32 Mended(int32 Tower) const;
     int32 Held() const;
@@ -61,12 +63,19 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Door;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Vent;
     UPROPERTY() TObjectPtr<ACharacter> Prey;
+    UPROPERTY() TObjectPtr<UBoxComponent> ApproachGate;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> ApproachVeil;
+    UPROPERTY() TObjectPtr<UPointLightComponent> ApproachLamp;
+    UPROPERTY() TArray<TObjectPtr<UStaticMeshComponent>> ApproachStreaks;
 
     bool bHeld[3] = {};
     FVector At = FVector::ZeroVector;
     float Yaw = 0, Angle = 0, Sits = 0, Tired = 0, UntilGust = 0, Blowing = 0, Fold = 0;
     int32 Perch = INDEX_NONE, Gusts = 0, Throws = 0;
     bool bAwake = false, bLanded = false, bArrived = false, bThrough = false;
+    bool bApproach = false, bShelteredGust = false;
+    float ApproachGust = 0, ApproachWarning = 0;
+    float ApproachTestClock = -1;
     FVector GustFrom = FVector::ZeroVector, GustTo = FVector::ZeroVector;
     float TestClock = -1;
 };

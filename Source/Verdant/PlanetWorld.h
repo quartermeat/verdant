@@ -64,8 +64,8 @@ public:
     /** Share of the target left, from 0 to 1. */
     float Remaining(const FMineTarget& Target) const;
     const TArray<FDeposit>& AllDeposits() const { return Deposits; }
-    /** The first deposits belong to the dungeons, which fill, empty and move them themselves: the Warden's, the Cistern's gate and room, then the Garden's gate, four roots, heart and two springs, then the Sluice's gate, inlet, spring and seam, then the Windward's gate, three bowls, spring, seam and vent. */
-    static constexpr int32 WardenDeposits = 8, GateBasin = 8, Spring = 9, Bowl = 10, GardenBasin = 11, GardenRoots = 12, SluiceBasin = 19, SluiceIn = 20, WindBasin = 23, WindBowls = 24, DungeonDeposits = 30;
+    /** The first deposits belong to the dungeons and ring. Each owner initializes its reserved range before using it. */
+    static constexpr int32 WardenDeposits = 8, GateBasin = 8, Spring = 9, Bowl = 10, GardenBasin = 11, GardenRoots = 12, SluiceBasin = 19, SluiceIn = 20, WindBasin = 23, WindBowls = 24, BellBasin = 30, BellStart = 31, RingStart = 37, ApproachStart = 45, DungeonDeposits = 60;
     /** Moves up to one tick's worth of liquid from a pack into a basin. Returns the liquid's kind, or INDEX_NONE if none moved. */
     int32 Pour(TMap<FString, float>& Pack, int32 Basin, float DeltaSeconds);
     /** The liquid a pack would pour: water first, then whatever there is most of. */

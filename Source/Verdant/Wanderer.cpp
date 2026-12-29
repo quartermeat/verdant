@@ -15,6 +15,7 @@
 #include "Blocks.h"
 #include "Companion.h"
 #include "PlantShapes.h"
+#include "Stonehenge.h"
 #include "VerdantHUD.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogInputs, Log, All);
@@ -246,6 +247,9 @@ APlanetWorld* AWanderer::GetPlanet()
 void AWanderer::Puff(float DeltaSeconds, bool bYourself)
 {
     if (!GetPlanet() || !Planet->CanLift()) return;
+    if (!bYourself)
+        if (AStonehenge* Ring = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass())))
+            if (Ring->TryLift(Camera->GetComponentLocation(), GetControlRotation().Vector(), DeltaSeconds)) return;
     const auto Say = [this](const TCHAR* Text) { Hint = Text; HintAt = GetWorld()->GetTimeSeconds(); };
     ABlocks* Blocks = Planet->GetBlocks();
     const int32 Block = bYourself ? INDEX_NONE : Target.Block != INDEX_NONE ? Target.Block : Blocks->Under(this);
@@ -274,6 +278,8 @@ void AWanderer::SetBlock()
 {
     if (!GetPlanet() || !Planet->CanSet()) return;
     UntilSet = 0.12f;
+    if (AStonehenge* Ring = Cast<AStonehenge>(UGameplayStatics::GetActorOfClass(this, AStonehenge::StaticClass())))
+        if (Ring->TrySet(Camera->GetComponentLocation(), GetControlRotation().Vector())) return;
     const TMap<FString, float> Before = Planet->Progress.Pack;
     const FString Why = Planet->GetBlocks()->SetAt(Camera->GetComponentLocation(), GetControlRotation().Vector(), this, Planet->Progress.Pack);
     if (Why.IsEmpty())
@@ -321,7 +327,14 @@ void AWanderer::UseTool(APlayerController* PC, float DeltaSeconds)
     }
     const FResourceKind& Kind = Planet->Kind(Flowing);
     UsedAt.Add(Kind.Name, GetWorld()->GetTimeSeconds());
-    if (!Planet->AllDeposits().IsValidIndex(Target.Deposit) || !Planet->AllDeposits()[Target.Deposit].bBasin) Planet->Progress.Pack.FindOrAdd(Kind.Name) += Planet->Mine(Target, DeltaSeconds);
+    if (!Planet->AllDeposits().IsValidIndex(Target.Deposit) || !Planet->AllDeposits()[Target.Deposit].bBasin)
+    {
+        const float Taken = Planet->Mine(Target, DeltaSeconds);
+        Planet->Progress.Pack.FindOrAdd(Kind.Name) += Taken;
+        if (Taken > 0 && Target.Deposit >= 0 && Target.Deposit <= 2)
+            if (ACompanion* Carl = Cast<ACompanion>(UGameplayStatics::GetActorOfClass(this, ACompanion::StaticClass())))
+                Carl->RecordMining(Target.Deposit, Taken, false);
+    }
     const FVector Muzzle = Tool->GetComponentTransform().TransformPosition(FVector(30, 0, 0));
     Beam->SetWorldLocationAndRotation(Muzzle, (Target.Point - Muzzle).Rotation());
     Beam->SetWorldScale3D(FVector((Target.Point - Muzzle).Size(), 1, 1));

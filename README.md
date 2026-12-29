@@ -4,6 +4,8 @@
 
 A lush alien world to wander in first person, built with Unreal Engine 5.9 on Linux.
 
+**[Stonehenge campaign](docs/STONEHENGE.md)** — Learn Lift in the Bell Yard, then bring the Water, Garden and Wind arches back to life. See [offline build instructions](Tools/offline-README.md) for the separate Linux packaging workflow.
+
 **Core design principle — [Carl stays with you](docs/CARL.md).** The goal is to ship Carl with the game, playable offline, with memories and progression you share across adventures. The [F-16 simulator draft](docs/F16-CONCEPT.md) explores your next world together. The sections below describe the current build.
 
 Run `make assets` once to generate the materials, then `make run` to play. It uses lighter graphics when less than 8 GB of graphics memory is free.
@@ -157,7 +159,7 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
 - His model shares the graphics card with the picture, so `POST /think` with `{"on": true}` holds the world still while he answers you, for a second or two. Rings turn around his head meanwhile. Your keys do nothing during that time, so nothing else stops the game. Once he starts on a pool in the Warden's hall he fights on by reflex, until you ask for something else. The picture is capped at 100 frames a second.
 - `POST /chat` with `{"text": "..."}` speaks to him as the player, so a phone or voice program can join in.
-- His moves are `mine`, `pour`, `set`, `lift`, `draw` (keep the Drift's wind on him), `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `music` and `voice` (how loud they are), `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
+- His moves include `stand` (Two Stones), `ride` (Bell Yard), `restore` and `replay` (Stonehenge), `mine`, `pour`, `set`, `lift`, `draw` (keep the Drift's wind on him), `walk`, `friend` (come to you), `follow`, `wait`, `jump`, `music` and `voice` (how loud they are), `reply` and `go` (stand ready beside something). In the hall his body jumps the wave by itself, because his thinking takes about 3 seconds, and the game tells him the moment something important happens.
 - His choices are logged in `Saved/Logs/carl.log`.
 - The stop switch (double-tap Super) pauses him. `agent-bridge input resume` lets him continue.
 - For testing, `-WatchCarl` starts the game in his view.

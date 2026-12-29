@@ -1,6 +1,6 @@
 # Dungeon 1: The Drowned Hall
 
-Draft for the owner to pick apart. Rooms 6 and 7, the ledge and the Warden, are built in v0.4.0. Pour is built in v0.7.0, with a short room that teaches it, the Cistern, behind the second gate. The rest is only a draft.
+As of v0.16.0, Two Stones leads into the planning ledge and Warden. The Cistern teaches Pour separately. Additional rooms below remain proposals.
 
 ## The rules we agreed
 

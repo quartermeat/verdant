@@ -1,4 +1,5 @@
 #include "Garden.h"
+#include "Approach.h"
 #include "Companion.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
@@ -20,6 +21,8 @@ using namespace HallShapes;
 namespace
 {
     const FVector Centre(26000, 0, 80000);
+    const FVector ApproachCentre(26000, -8500, 80000);
+    constexpr int32 ScaleBasin = APlanetWorld::ApproachStart, ScaleSpring = ScaleBasin + 1;
     constexpr float Radius = 2600, Tall = 1500, LedgeTop = 450, LedgeEdge = -1750, LedgeHalf = 650, RootsAt = 1250, HeartHigh = 400;
     constexpr int32 Sides = 16;
 
@@ -137,11 +140,12 @@ namespace
 
 AGarden::AGarden() { FirstId = FirstRoot; EndId = Gold + 1; }
 
-bool AGarden::Holds(const FVector& P) const { return P.Z > Centre.Z - 3000 && FVector::Dist2D(P, Centre) < Radius + 500; }
-bool AGarden::OnFloor(const FVector& P) const { return Holds(P) && P.Z < Centre.Z + LedgeTop - 50; }
-FVector AGarden::Clamp(const FVector& P) const { return Centre + ((P - Centre) * FVector(1, 1, 0)).GetClampedToMaxSize(Radius - 350); }
+bool AGarden::Holds(const FVector& P) const { return (P.Z > Centre.Z - 3000 && FVector::Dist2D(P, Centre) < Radius + 500) || Approach::In(P, ApproachCentre); }
+bool AGarden::OnFloor(const FVector& P) const { return FVector::Dist2D(P, Centre) < Radius + 500 && P.Z > Centre.Z - 3000 && P.Z < Centre.Z + LedgeTop - 50; }
+FVector AGarden::Clamp(const FVector& P) const { if (bApproach) return ApproachCentre + FVector(FMath::Clamp(P.X - ApproachCentre.X, -1600.0, 1600.0), FMath::Clamp(P.Y - ApproachCentre.Y, -420.0, 420.0), P.Z - ApproachCentre.Z); return Centre + ((P - Centre) * FVector(1, 1, 0)).GetClampedToMaxSize(Radius - 350); }
 FVector AGarden::Around(const FVector& From, const FVector& To) const
 {
+    if (Approach::In(From, ApproachCentre)) return To;
     // Past the trunk on whichever side is shorter.
     const FVector Closest = FMath::ClosestPointOnSegment(FVector(Centre.X, Centre.Y, 0), From * FVector(1, 1, 0), To * FVector(1, 1, 0));
     const FVector Off = Closest - FVector(Centre.X, Centre.Y, 0);
@@ -149,11 +153,12 @@ FVector AGarden::Around(const FVector& From, const FVector& To) const
     const FVector Way = (To - From).GetSafeNormal2D(), Side = FVector(-Way.Y, Way.X, 0) * ((Off | FVector(-Way.Y, Way.X, 0)) < 0 ? -1 : 1);
     return FVector(Centre.X, Centre.Y, To.Z) + Side * 520;
 }
-int32 AGarden::SpringFor(int32 Basin) const { return Basin == HeartId ? Gold : Silver; }
+int32 AGarden::SpringFor(int32 Basin) const { return Basin == ScaleBasin ? ScaleSpring : Basin == HeartId ? Gold : Silver; }
 int32 AGarden::Pinned() const { int32 N = 0; for (const bool b : bPinned) N += b; return N; }
 
 int32 AGarden::NextPour(int32 Current) const
 {
+    if (bApproach) return ScaleBasin;
     if (State == EMood::Bloomed) return INDEX_NONE;
     if (State == EMood::Open) return HeartId;
     // Stays with a root until it is pinned, then takes the nearest free one that is not the player's.
@@ -174,6 +179,27 @@ int32 AGarden::NextPour(int32 Current) const
 void AGarden::BeginPlay()
 {
     Super::BeginPlay();
+    Part(Approach::Walkway(Stone), TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre);
+    Block(ApproachCentre + FVector(0, 0, -70), FVector(Approach::HalfLength, Approach::HalfWidth, 70));
+    for (const float Side : {-1.f, 1.f}) Block(ApproachCentre + FVector(0, Side * Approach::HalfWidth, 160), FVector(Approach::HalfLength, 35, 160));
+    Part(BowlShape(150), TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(-100, 0, 0));
+    ApproachSilver = Part(Disc(SilverGlow, 125), TEXT("M_Glow"), RootComponent);
+    ApproachSilver->SetWorldLocation(ApproachCentre + FVector(-100, 0, 2));
+    FShape Balance;
+    Slab(Balance, FVector::ZeroVector, FVector(550, 30, 25), PaleStone);
+    for (const float Side : {-1.f, 1.f}) Slab(Balance, FVector(Side * 530, 0, -150), FVector(22, 22, 130), SilverGlow);
+    ApproachBeam = Part(Balance, TEXT("M_Glow"), RootComponent);
+    ApproachBeam->SetWorldLocation(ApproachCentre + FVector(450, 0, 510));
+    FShape Fulcrum;
+    Turned(Fulcrum, FVector(450, 0, 0), {{0, 90}, {420, 55}, {510, 80}}, 8, Stone);
+    Part(Fulcrum, TEXT("M_Ground"), RootComponent)->SetWorldLocation(ApproachCentre);
+    Part(Approach::Mark(SilverGlow), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(-1100, 250, 8));
+    Part(Plants::Crystal(401, SilverGlow), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(-1100, 250, 30));
+    ApproachVeil = Part(Doorway(FLinearColor(0.8f, 0.7f, 0.9f, 0.7f)), TEXT("M_Glow"), RootComponent);
+    ApproachVeil->SetWorldLocation(ApproachCentre + FVector(450, 0, 0));
+    ApproachGate = Block(ApproachCentre + FVector(450, 0, 180), FVector(45, Approach::HalfWidth, 180));
+    Part(Doorway(FLinearColor(1, 0.8f, 0.45f, 0.8f)), TEXT("M_Glow"), RootComponent)->SetWorldLocation(ApproachCentre + FVector(1700, 0, 0));
+    Lamp(ApproachCentre + FVector(-300, 0, 320), SilverGlow, 70, 1700);
     Part(Room(), TEXT("M_Ground"), RootComponent)->SetWorldLocation(Centre);
     Block(Centre - FVector(0, 0, 100), FVector(Radius + 300, Radius + 300, 100));
     for (int32 I = 0; I < Sides; ++I) { const float Yaw = 360.f * (I + 0.5f) / Sides; Block(Centre + Round(Yaw, Radius + 60, Tall / 2), FVector(100, 620, Tall), Yaw); }
@@ -216,6 +242,17 @@ void AGarden::BeginPlay()
     const auto Flag = [](const TCHAR* Name) { return FParse::Param(FCommandLine::Get(), Name); };
     bTestSolo = Flag(TEXT("GardenSolo")); bTestBloom = Flag(TEXT("GardenBloom"));
     if (Flag(TEXT("GardenTest")) || bTestSolo || bTestBloom) { TestClock = 0; Planet->Progress.Skills.Add(TEXT("pour")); }
+    FString ApproachMode;
+    if (FParse::Value(FCommandLine::Get(), TEXT("ApproachTest="), ApproachMode) && ApproachMode.Equals(TEXT("garden"), ESearchCase::IgnoreCase))
+    {
+        FString SavePath;
+        if (FParse::Value(FCommandLine::Get(), TEXT("SaveFile="), SavePath) && !SavePath.IsEmpty())
+        {
+            ApproachTestClock = 0; Planet->Progress.Skills.Add(TEXT("pour")); Planet->Progress.Skills.Remove(TEXT("set"));
+            Planet->Progress.Beaten.Remove(TEXT("husk")); Planet->Progress.Gates.Remove(TEXT("garden_approach"));
+        }
+        else { UE_LOG(LogGarden, Error, TEXT("APPROACH TEST requires -SaveFile=PATH")); FPlatformMisc::RequestExit(true); }
+    }
 }
 
 void AGarden::Reset()
@@ -246,14 +283,28 @@ void AGarden::Enter()
     Reset();
     bInside = true;
     Planet->SetIndoors(true);
-    Send(Player, LedgeSpot(0), 0);
-    if (Carl) { Send(Carl, LedgeSpot(-220), 0); Carl->Interrupt(TEXT("You and your friend entered the Dry Garden and stand on its ledge. The Husk sleeps below.")); }
-    Announce(TEXT("It has thirsted so long that it strikes at every hand."));
+    bApproach = Planet->DepositsForDungeon().IsValidIndex(ScaleSpring) && !Planet->CanSet() && !Planet->Progress.Beaten.Contains(TEXT("husk")) && !Planet->Progress.Gates.Contains(TEXT("garden_approach")) && TestClock < 0;
+    ApproachOpen = 0; bApproachPassed = false; ApproachGate->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); ApproachVeil->SetVisibility(true);
+    if (bApproach)
+    {
+        FirstId = ScaleBasin; EndId = ScaleSpring + 1;
+        TArray<FDeposit>& All = Planet->DepositsForDungeon();
+        FDeposit& Basin = All[ScaleBasin];
+        Basin.Label = TEXT("Scales pan"); Basin.Kind = Planet->KindNamed(TEXT("Mercuria")); Basin.Wants = TEXT("Mercuria"); Basin.bBasin = true; Basin.bLocked = false; Basin.Full = 120; Basin.Left = 0;
+        Basin.Place = FTransform(FQuat::Identity, ApproachCentre + FVector(-100, 0, 0), FVector(1.2f));
+        FDeposit& Spring = All[ScaleSpring];
+        Spring.Label = TEXT("Scales silver spring"); Spring.Kind = Basin.Kind; Spring.bBasin = false; Spring.bLocked = false; Spring.Flow = 3; Spring.Full = Spring.Left = 300;
+        Spring.Place = FTransform(FQuat::Identity, ApproachCentre + FVector(-1100, 250, -35), FVector(1.3f));
+    }
+    Send(Player, bApproach ? ApproachCentre + FVector(-1500, -120, 95) : LedgeSpot(0), 0);
+    if (Carl) { Send(Carl, bApproach ? ApproachCentre + FVector(-1500, 120, 95) : LedgeSpot(-220), 0); Carl->Interrupt(bApproach ? TEXT("The Scales pan takes Mercuria. I can refill from the silver spring and pour it while you cross to the far latch. We can switch jobs.") : TEXT("You and your friend entered the Dry Garden and stand on its ledge. The Husk sleeps below.")); }
+    Announce(bApproach ? TEXT("The silver pan has weight enough to lift the way.") : TEXT("It has thirsted so long that it strikes at every hand."));
 }
 
 void AGarden::Leave()
 {
     bInside = false;
+    bApproach = false; FirstId = FirstRoot; EndId = Gold + 1;
     Planet->SetIndoors(false);
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 520;
     const float Yaw = FVector(-G, 0).Rotation().Yaw;
@@ -265,18 +316,68 @@ void AGarden::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) Test(DeltaSeconds);
     if (!bInside)
     {
         if (TickGate(TEXT("This basin wants Nectar."))) Enter();
         return;
     }
+    if (bApproach) { TickApproach(DeltaSeconds); return; }
     const FVector P = Player->GetActorLocation() - Centre;
     if (FMath::Abs(P.Y) < 170 && (P.Z > LedgeTop ? P.X < -Radius + 230 : State == EMood::Bloomed && P.X < LedgeEdge + 130)) { Leave(); return; }
     Clock += DeltaSeconds;
     TickRoots(DeltaSeconds);
     TickArm(DeltaSeconds);
     Pose(DeltaSeconds);
+}
+
+void AGarden::TestApproach(float DeltaSeconds)
+{
+    const float Was = ApproachTestClock; ApproachTestClock += DeltaSeconds;
+    const auto At = [&](float T) { return Was < T && ApproachTestClock >= T; };
+    if (At(2)) Enter();
+    if (At(4) && bApproach) Planet->DepositsForDungeon()[ScaleBasin].Left = Planet->DepositsForDungeon()[ScaleBasin].Full;
+    if (At(6) && bApproach) Send(Player, ApproachCentre + FVector(1300, 0, 95), 0);
+    if (At(8))
+    {
+        const bool bPass = !bApproach && Planet->Progress.Gates.Contains(TEXT("garden_approach"));
+        UE_LOG(LogGarden, Display, TEXT("APPROACH TEST garden %s"), bPass ? TEXT("PASS") : TEXT("FAIL"));
+        ApproachTestClock = -1; FPlatformMisc::RequestExit(!bPass);
+    }
+}
+
+void AGarden::TickApproach(float DeltaSeconds)
+{
+    TArray<FDeposit>& All = Planet->DepositsForDungeon();
+    FDeposit& Pan = All[ScaleBasin];
+    FDeposit& Spring = All[ScaleSpring];
+    Spring.Left = FMath::Min(Spring.Full, Spring.Left + 150 * DeltaSeconds);
+    const bool bWeighted = Pan.Left >= Pan.Full - 0.5f;
+    if (ApproachOpen <= 0 && !bWeighted) Pan.Left = FMath::Max(0.f, Pan.Left - 2 * DeltaSeconds);
+    Fill(ApproachSilver, ApproachCentre + FVector(-100, 0, 0), Pan.Left / Pan.Full);
+    ApproachBeam->SetWorldRotation(FRotator(-18 * Pan.Left / Pan.Full, 0, 0));
+    if (ApproachOpen <= 0 && bWeighted)
+    {
+        ApproachOpen = 25;
+        ApproachGate->SetCollisionEnabled(ECollisionEnabled::NoCollision); ApproachVeil->SetVisibility(false);
+        Announce(TEXT("The Mercuria weighs the pan down. The way rises; find the latch beyond it."));
+    }
+    if (ApproachOpen > 0 && (ApproachOpen -= DeltaSeconds) <= 0)
+    {
+        Pan.Left = 0; ApproachGate->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics); ApproachVeil->SetVisibility(true);
+    }
+    const FVector P = Player->GetActorLocation() - ApproachCentre;
+    const FVector C = Carl ? Carl->GetActorLocation() - ApproachCentre : FVector(-10000, 0, 0);
+    if (P.Z < -350 || P.X < -1800) { Leave(); return; }
+    if (ApproachOpen > 0 && (P.X > 550 || (Carl && Approach::In(Carl->GetActorLocation(), ApproachCentre) && C.X > 550))) bApproachPassed = true;
+    if ((P.X > 1250 || (Carl && Approach::In(Carl->GetActorLocation(), ApproachCentre) && C.X > 1250)) && bApproachPassed)
+    {
+        Planet->Progress.Gates.Add(TEXT("garden_approach")); bApproach = false; FirstId = FirstRoot; EndId = Gold + 1;
+        Send(Player, LedgeSpot(0), 0);
+        if (Carl) { Send(Carl, LedgeSpot(-220), 0); Carl->Interrupt(TEXT("We weighed the Scales and found the latch. The Husk sleeps below the ledge.")); }
+        Announce(TEXT("It has thirsted so long that it strikes at every hand."));
+    }
 }
 
 void AGarden::TickRoots(float DeltaSeconds)
@@ -442,6 +543,15 @@ TSharedRef<FJsonObject> AGarden::Describe() const
 {
     const TArray<FDeposit>& All = Planet->AllDeposits();
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    if (bApproach)
+    {
+        O->SetStringField(TEXT("place"), TEXT("the Scales, before the Dry Garden"));
+        O->SetStringField(TEXT("task"), TEXT("Pour Mercuria into the Scales pan (id 45); the silver spring (id 46) refills. Either friend can pour while the other walks north to the far latch. The latch reunites you. Return south to leave."));
+        O->SetNumberField(TEXT("pan_percent"), FMath::RoundToInt32(100 * All[ScaleBasin].Left / All[ScaleBasin].Full));
+        O->SetStringField(TEXT("gate"), ApproachOpen > 0 ? TEXT("open") : TEXT("closed"));
+        O->SetStringField(TEXT("event"), Event); O->SetNumberField(TEXT("event_id"), EventId);
+        return O;
+    }
     O->SetStringField(TEXT("place"), TEXT("the Dry Garden"));
     O->SetStringField(TEXT("inscription"), TEXT("It has thirsted so long that it strikes at every hand."));
     O->SetStringField(TEXT("husk"), State == EMood::Asleep ? TEXT("asleep until its first root is pinned") : State == EMood::Awake ? TEXT("awake, its heart shut")

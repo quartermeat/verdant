@@ -104,7 +104,8 @@ UStaticMesh* FShape::Build(UObject* Outer) const
         Builder.AppendTriangle(Corner[0], Corner[1], Corner[2], Group);
     }
     UStaticMesh* Mesh = NewObject<UStaticMesh>(Outer);
-    Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("Main"), TEXT("Main")));
+    // Procedural meshes have no imported slot. Shipping builds omit that parameter.
+    Mesh->GetStaticMaterials().Add(FStaticMaterial(nullptr, TEXT("Main")));
     UStaticMesh::FBuildMeshDescriptionsParams Params;
     Params.bFastBuild = true;
     Params.bBuildSimpleCollision = false;

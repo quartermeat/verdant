@@ -45,7 +45,9 @@ void FProgress::Load()
     const TCHAR* Line = FCommandLine::Get();
     if (!FParse::Value(Line, TEXT("-SaveFile="), Path))
     {
-        for (const TCHAR* Flag : {TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-WindTest"), TEXT("-LiftTest"), TEXT("-MusicTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("BellTest"), TEXT("RingTest"), TEXT("ApproachTest")})
+            if (FParse::Param(Line, Flag)) return;
+        for (const TCHAR* Flag : {TEXT("-ApproachTest="), TEXT("-CarlPort="), TEXT("-Fight"), TEXT("-Cistern"), TEXT("-Garden"), TEXT("-SetTest"), TEXT("-Sluice"), TEXT("-WindTest"), TEXT("-LiftTest"), TEXT("-MusicTest"), TEXT("-Tour=")}) if (FCString::Stristr(Line, Flag)) return;
         Path = FPaths::ProjectSavedDir() / TEXT("progress.json");
     }
     FString Text;

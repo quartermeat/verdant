@@ -51,11 +51,20 @@ public:
     bool Has(const FIntVector& Cell) const { return Placed.ContainsByPredicate([&](const FPlaced& P) { return P.Block.Cell == Cell; }); }
     /** Takes every block out of this dungeon, back into a pack. */
     void ClearIn(const class ADungeon& Room, TMap<FString, float>& Pack);
+    /** Room-owned stones use the same collision, aim and lift as ordinary blocks. They cannot be mined or saved. */
+    void Fixture(const FBlock& Block, float MaxRise, bool bCatch, float HalfWidth = Side / 2);
     int32 Num() const { return Placed.Num(); }
     static FVector Middle(const FIntVector& Cell) { return FVector(Cell.X * Side, Cell.Y * Side, Cell.Z * Up); }
 
 private:
-    struct FPlaced { FBlock Block; float Left = Cost, Raised = 0, Hangs = 0; };
+    struct FPlaced
+    {
+        FBlock Block;
+        float Left = Cost, Raised = 0, Hangs = 0;
+        float Limit = Highest, HalfWidth = Side / 2;
+        bool bFixture = false, bCatch = false;
+    };
+    void Remove(int32 Index);
     void Move(int32 Index);
     void Show(const FBlock& Block);
     void Remember();

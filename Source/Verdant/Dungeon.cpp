@@ -1,5 +1,6 @@
 #include "Dungeon.h"
 #include "Camera/PlayerCameraManager.h"
+#include "BellYard.h"
 #include "Cistern.h"
 #include "Companion.h"
 #include "Garden.h"
@@ -44,7 +45,7 @@ ADungeon* ADungeon::At(const UWorld* World, const FVector& P)
     return nullptr;
 }
 
-TArray<FVector2D> ADungeon::AllGates() { return {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace(), ASluice::GatePlace(), AWindward::GatePlace()}; }
+TArray<FVector2D> ADungeon::AllGates() { return {AWardenHall::GatePlace(), ACistern::GatePlace(), AGarden::GatePlace(), ASluice::GatePlace(), AWindward::GatePlace(), ABellYard::GatePlace()}; }
 
 bool ADungeon::FindPeople()
 {

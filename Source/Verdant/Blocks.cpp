@@ -1,4 +1,5 @@
 #include "Blocks.h"
+#include "BellYard.h"
 #include "Components/BoxComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -62,7 +63,16 @@ void ABlocks::Show(const FBlock& Block)
 void ABlocks::Remember()
 {
     Planet->Progress.Blocks.Reset();
-    for (const FPlaced& P : Placed) Planet->Progress.Blocks.Add(P.Block);
+    for (const FPlaced& P : Placed) if (!P.bFixture) Planet->Progress.Blocks.Add(P.Block);
+}
+
+void ABlocks::Fixture(const FBlock& Block, float MaxRise, bool bCatch, float HalfWidth)
+{
+    if (Has(Block.Cell)) return;
+    Placed.Add({Block, Cost, 0, 0, MaxRise, HalfWidth, true, bCatch});
+    Show(Block);
+    Bodies.Last()->SetBoxExtent(FVector(Side / 2, HalfWidth, Side / 2));
+    Shapes.Last()->SetRelativeScale3D(FVector(1, HalfWidth * 2 / Side, 1));
 }
 
 void ABlocks::Move(int32 Index) { Bodies[Index]->SetWorldLocation(Where(Index)); }
@@ -87,7 +97,7 @@ bool ABlocks::Lift(int32 Index, float DeltaSeconds)
     }
     const FVector Top = Where(Stack.Last()) + FVector(0, 0, Side / 2);
     FHitResult Hit;
-    const float Step = FMath::Min(RiseSpeed * DeltaSeconds, Highest - Placed[Index].Raised);
+    const float Step = FMath::Min(RiseSpeed * DeltaSeconds, Placed[Index].Limit - Placed[Index].Raised);
     const bool bRoom = Step > 0 && !Trace(Top + FVector(0, 0, 2), Top + FVector(0, 0, 12 + Step), Hit);
     for (const int32 I : Stack) { Placed[I].Hangs = HangSeconds; if (bRoom) { Placed[I].Raised += Step; Move(I); } }
     Planet->Progress.Learned.Add(TEXT("lift"));
@@ -100,13 +110,13 @@ void ABlocks::Tick(float DeltaSeconds)
     for (int32 I = 0; I < Placed.Num(); ++I)
     {
         FPlaced& P = Placed[I];
-        if (P.Raised <= 0 || (P.Hangs -= DeltaSeconds) > 0) continue;
+        if (P.Raised <= 0 || (P.bCatch && P.Raised >= P.Limit) || (P.Hangs -= DeltaSeconds) > 0) continue;
         // Never down onto someone.
         bool bBelow = false;
         for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
         {
             const FVector D = It->GetActorLocation() - Where(I);
-            bBelow |= FMath::Abs(D.X) < Side / 2 + 40 && FMath::Abs(D.Y) < Side / 2 + 40 && D.Z < 0 && D.Z > -Side / 2 - 105;
+            bBelow |= FMath::Abs(D.X) < Side / 2 + 40 && FMath::Abs(D.Y) < P.HalfWidth + 40 && D.Z < 0 && D.Z > -Side / 2 - 105;
         }
         if (bBelow) continue;
         P.Raised = FMath::Max(0.f, P.Raised - SinkSpeed * DeltaSeconds);
@@ -125,7 +135,12 @@ bool ABlocks::Snap(const FVector& P, FIntVector& Cell) const
 void ABlocks::ClearIn(const ADungeon& Room, TMap<FString, float>& Pack)
 {
     for (int32 I = Placed.Num() - 1; I >= 0; --I)
-        if (Room.Holds(Middle(Placed[I].Block.Cell))) { const FString Kind = Placed[I].Block.Kind; Pack.FindOrAdd(Kind) += Take(I, Cost); }
+        if (Room.Holds(Middle(Placed[I].Block.Cell)))
+        {
+            if (!Placed[I].bFixture) Pack.FindOrAdd(Placed[I].Block.Kind) += Placed[I].Left;
+            Remove(I);
+        }
+    Remember();
 }
 
 bool ABlocks::Taken(const FIntVector& Cell) const
@@ -172,7 +187,8 @@ FString ABlocks::SetIn(const FIntVector& Cell, TMap<FString, float>& Pack)
     for (TActorIterator<ADungeon> It(GetWorld()); It; ++It) bMeant |= It->AllowsBlock(Cell);
     if (!bMeant && ADungeon::At(GetWorld(), At)) return TEXT("blocks only hold on marked stone in here");
     if (Taken(Cell)) return TEXT("there is a block already");
-    if (Placed.Num() >= Most) return TEXT("the world holds no more blocks. Mine some back first");
+    const bool bPractice = Cast<ABellYard>(ADungeon::At(GetWorld(), At)) != nullptr;
+    if (!bPractice && Planet->Progress.Blocks.Num() >= Most) return TEXT("the world holds no more blocks. Mine some back first");
     for (const FVector2D& G : ADungeon::AllGates())
         if (!bMeant && FVector2D::Distance(G, FVector2D(At)) < 400) return TEXT("too close to a gate");
     for (TActorIterator<ACharacter> It(GetWorld()); It; ++It)
@@ -183,6 +199,13 @@ FString ABlocks::SetIn(const FIntVector& Cell, TMap<FString, float>& Pack)
     }
     const FString Solid = SolidIn(Pack);
     if (Solid.IsEmpty()) return TEXT("no solids to set. Mine a crystal first");
+    // The Yard lends the same material back at once. The pinned support never enters the save or yields a second refund.
+    if (bPractice)
+    {
+        Fixture({Solid, Cell}, 0, true);
+        Planet->Progress.Learned.Add(TEXT("set"));
+        return FString();
+    }
     Pack[Solid] -= Cost;
     Placed.Add({{Solid, Cell}, Cost});
     Show(Placed.Last().Block);
@@ -257,25 +280,31 @@ int32 ABlocks::Find(const FVector& Eye, const FVector& Aim, float Reach, float& 
     for (int32 I = 0; I < Placed.Num(); ++I)
     {
         const FVector M = Where(I);
-        if (FVector::DistSquared(M, Eye) > FMath::Square(Reach + Side)) continue;
+        const FVector Half(Side / 2, Placed[I].HalfWidth, Side / 2);
+        if (FVector::DistSquared(M, Eye) > FMath::Square(Reach + Side + Placed[I].HalfWidth)) continue;
         FVector At, Normal; float When;
-        if (FMath::LineExtentBoxIntersection(FBox(M - FVector(Side / 2), M + FVector(Side / 2)), Eye, Eye + Aim * Reach, FVector::ZeroVector, At, Normal, When) && When * Reach < Along) { Along = When * Reach; Best = I; }
+        if (FMath::LineExtentBoxIntersection(FBox(M - Half, M + Half), Eye, Eye + Aim * Reach, FVector::ZeroVector, At, Normal, When) && When * Reach < Along) { Along = When * Reach; Best = I; }
     }
     return Best;
 }
 
 float ABlocks::Take(int32 Index, float Bite)
 {
-    if (!Placed.IsValidIndex(Index)) return 0;
+    if (!Placed.IsValidIndex(Index) || Placed[Index].bFixture) return 0;
     FPlaced& P = Placed[Index];
     const float Got = FMath::Min(Bite, P.Left);
     P.Left -= Got;
     Shapes[Index]->SetWorldScale3D(FVector(0.45f + 0.55f * P.Left / Cost));
     if (P.Left <= 0)
     {
-        Shapes[Index]->DestroyComponent(); Bodies[Index]->DestroyComponent();
-        Shapes.RemoveAt(Index); Bodies.RemoveAt(Index); Placed.RemoveAt(Index);
+        Remove(Index);
         Remember();
     }
     return Got;
+}
+
+void ABlocks::Remove(int32 Index)
+{
+    Shapes[Index]->DestroyComponent(); Bodies[Index]->DestroyComponent();
+    Shapes.RemoveAt(Index); Bodies.RemoveAt(Index); Placed.RemoveAt(Index);
 }

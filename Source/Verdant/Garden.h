@@ -1,9 +1,10 @@
 #pragma once
 #include "Dungeon.h"
 #include "Garden.generated.h"
+class UBoxComponent;
 
 /**
- * The second dungeon's boss chamber and its sealed gate (docs/DUNGEON-2.md, rooms 1, 5 and 6).
+ * The second dungeon's Scales approach, boss chamber and sealed gate (docs/DUNGEON-2.md).
  * The Husk is a giant dying plant. Mercuria poured on its four roots pins them; while all are pinned its bud opens, and Nectar fills its heart.
  * It is won by giving: once full, it blooms and the garden comes back to life.
  */
@@ -22,7 +23,7 @@ public:
     virtual int32 SpringFor(int32 Basin) const override;
     virtual int32 NextPour(int32 Current) const override;
     virtual TSharedRef<FJsonObject> Describe() const override;
-    virtual int32 Tune() const override { return State == EMood::Bloomed ? 0 : 3; }
+    virtual int32 Tune() const override { return bApproach || State == EMood::Bloomed ? 0 : 3; }
     virtual float Tension() const override { return State == EMood::Open ? 1 : State == EMood::Awake ? 0.75f : 0; }
 
 private:
@@ -34,6 +35,8 @@ private:
     void TickArm(float DeltaSeconds);
     void Pose(float DeltaSeconds);
     void Test(float DeltaSeconds);
+    void TickApproach(float DeltaSeconds);
+    void TestApproach(float DeltaSeconds);
     bool OnFloor(const FVector& P) const;
     int32 Pinned() const;
 
@@ -50,8 +53,15 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Spray;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Exit;
     UPROPERTY() TObjectPtr<UPointLightComponent> ExitLamp;
+    UPROPERTY() TObjectPtr<UBoxComponent> ApproachGate;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> ApproachVeil;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> ApproachSilver;
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> ApproachBeam;
 
     EMood State = EMood::Asleep;
+    bool bApproach = false, bApproachPassed = false;
+    float ApproachOpen = 0;
+    float ApproachTestClock = -1;
     bool bPinned[4] = {}, bWarned = false;
     double PouredAt[4] = {};
     float Before[4] = {};

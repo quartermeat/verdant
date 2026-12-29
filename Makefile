@@ -25,13 +25,16 @@ assets: build
 
 # Full quality ran out of memory with 2 GB of graphics memory free, so run lighter when little is free.
 # IBus passes every key through a queue of its own, which loses and delays them, so the game stays out of it.
-GAME := XMODIFIERS=@im=none SDL_IM_MODULE=none "$(BIN)/UnrealEditor" "$(PROJECT)" -game -windowed -ResX=1718 -ResY=696 -NoSplash
+# SDL asks the desktop to stop compositing for games, which blacks out every transparent window. 0 turns that off.
+GAME := XMODIFIERS=@im=none SDL_IM_MODULE=none SDL_VIDEO_X11_NET_WM_BYPASS_COMPOSITOR=0 "$(BIN)/UnrealEditor" "$(PROJECT)" -game -windowed -ResX=1718 -ResY=696 -NoSplash
 LIGHT := -noraytracing -dpcvars="r.RayTracing.Enable=0,r.Lumen.HardwareRayTracing=0,r.DynamicGlobalIlluminationMethod=0,r.ReflectionMethod=2,r.Shadow.Virtual.Enable=0,r.VolumetricFog=0,r.Streaming.PoolSize=200,sg.ShadowQuality=1,sg.EffectsQuality=1,sg.PostProcessQuality=1,r.ScreenPercentage=70"
-FREE = $(shell nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits | head -1)
+# Until the renderer's GPU is known, use the least free memory across all GPUs.
+# A missing or unreadable GPU query also chooses light mode.
+LOW_MEMORY = $(shell nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | awk '/^[[:space:]]*[0-9]+[[:space:]]*$$/ { if (!seen || $$1 < min) min = $$1; seen = 1 } END { if (!seen || min < 8000) print 1 }')
 # Carl's mind joins when the game answers and leaves when it closes. It needs his model to be loaded already.
 run: build carl voice
 	mkdir -p Saved/Logs; Binaries/carl-player >Saved/Logs/carl.log 2>&1 &
-	$(GAME) $(if $(filter 1,$(shell test $(FREE) -lt 8000 && echo 1)),$(LIGHT))
+	$(GAME) $(if $(LOW_MEMORY),$(LIGHT))
 
 editor: build
 	"$(BIN)/UnrealEditor" "$(PROJECT)"

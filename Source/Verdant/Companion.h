@@ -27,6 +27,8 @@ public:
     virtual void EndPlay(const EEndPlayReason::Type Reason) override;
     virtual void Tick(float DeltaSeconds) override;
 
+    /** Called by both tools after taking material, never for a planned move. */
+    void RecordMining(int32 Index, float Taken, bool bCarl);
     FString Doing = TEXT("waiting");
     /** The conversation, oldest first. */
     TArray<FChatLine> Chat;
@@ -47,7 +49,7 @@ public:
     double ThinkingFor() const;
 
 private:
-    enum class EOrder : uint8 { None, Walk, Mine, Pour, Build, Draw, Lift, Come, Follow, Wait };
+    enum class EOrder : uint8 { None, Walk, Stand, Mine, Pour, Build, Draw, Lift, Restore, Come, Follow, Wait };
     void AddLine(FChatLine::EWho Who, const FString& Text);
     bool OnState(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
     bool OnAct(const FHttpServerRequest& Request, const FHttpResultCallback& Done);
@@ -66,6 +68,15 @@ private:
     void TickPour(float DeltaSeconds);
     /** Sets the next block of what he was asked to build. */
     void TickBuild(float DeltaSeconds);
+    void TickRestore(float DeltaSeconds);
+    FString RestoreStep;
+    void Observe(const FString& ActorName, const FString& Place, const FString& Action, const FString& Result);
+    TArray<TSharedPtr<class FJsonValue>> Observations;
+    FString Session;
+    int32 ObservationCount = 0, LastRequest = 0;
+    bool bBaseline = false;
+    TSet<FString> Completed;
+    uint8 Drainers[3] = {};
     void TickLift(float DeltaSeconds);
     FIntVector ToLift = FIntVector::ZeroValue;
     float Lifting = 0;
