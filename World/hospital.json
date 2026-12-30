@@ -5,6 +5,16 @@
     "bar_width": 225,
     "dark_seconds": 2,
     "credits_seconds": 6,
+    "ask_at": 0.592,
+    "silence_seconds": 12,
+    "questions": [
+        "There's a form. I need to know who he was. What was he like?",
+        "Was he funny? What kind of funny?",
+        "What did he call you?",
+        "What could he talk about for hours?",
+        "When things went wrong, what did he do?"
+    ],
+    "thanks": "Thank you. That helps more than you'd think.",
     "captions": [
         {"from": 0.16, "to": 0.18, "text": "[A knock at the door]"},
         {"from": 0.33, "to": 0.39, "text": "I'm Dr. Vale. Did Carl ever tell you about us?"},

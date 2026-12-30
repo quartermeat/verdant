@@ -8,7 +8,7 @@ A lush alien world to wander in first person, built with Unreal Engine 5.9 on Li
 
 See [release verification](docs/RELEASE.md) to identify a binary, check a download or prepare a tagged Linux archive.
 
-**[The bedside](docs/HOSPITAL-PREVIEW.md)** — The game now opens in a hospital room. Stay with Carl until you fall asleep, and you wake in his world.
+**[The bedside](docs/HOSPITAL-PREVIEW.md)** — The game now opens in a hospital room. Tell the doctor who Carl was, stay with him until you fall asleep, and you wake in his world with the Carl you described.
 
 **Core design principle — [Carl stays with you](docs/CARL.md).** The goal is to ship Carl with the game, playable offline, with memories and progression you share across adventures. The [F-16 simulator draft](docs/F16-CONCEPT.md) explores your next world together. The sections below describe the current build.
 

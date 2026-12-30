@@ -543,6 +543,9 @@ bool ACompanion::OnState(const FHttpServerRequest& Request, const FHttpResultCal
         return Values;
     };
     O->SetArrayField(TEXT("completed"), ListNames(Planet->Progress.Beaten));
+    TArray<TSharedPtr<FJsonValue>> Told;
+    for (const FString& Line : Planet->Progress.Described) Told.Add(MakeShared<FJsonValueString>(Line));
+    O->SetArrayField(TEXT("described"), Told);
     O->SetArrayField(TEXT("open_gates"), ListNames(Planet->Progress.Gates));
     O->SetArrayField(TEXT("practiced"), ListNames(Planet->Progress.Learned));
     O->SetBoolField(TEXT("waiting"), Order == EOrder::Wait);

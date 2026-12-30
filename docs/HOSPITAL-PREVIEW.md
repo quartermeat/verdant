@@ -13,6 +13,12 @@ Start at the door and give yourself a moment to look around. There are two paths
 
 Try the crossing once without touching anything. Try it again in a fresh profile, moving around the bed during the researchers’ visit. Check the view from the chair, the doorway and the window. Watch for a researcher passing through the bed, a blocked path to the exit or a light that flickers as you move.
 
+## Who Carl was
+
+About a minute in, Dr. Vale fills in a form and asks what Carl was like. Hold T to answer, or say nothing. The clock waits meanwhile. Your words show on screen for a moment; hold T again if they were misheard. Carl wakes up as the person you described: his humor, his temper, the name he had for you. The answers stay in the save on your computer.
+
+`questions`, `ask_at`, `silence_seconds` and `thanks` in `World/hospital.json` set what she asks and when. An empty list skips it.
+
 ## Safety and isolation
 
 Use a fresh private directory per playthrough and a distinct available loopback port. Keep both the game and Carl separate from your regular session. Never point this preview at the default progress or memory files. The release packages predating this branch do not contain the preview.
@@ -22,7 +28,7 @@ Use a fresh private directory per playthrough and a distinct available loopback 
 | Moment | Expected result |
 | --- | --- |
 | Arrival | First-person view. No mining tool, fantasy HUD or voice activity. The sleep bar is full. |
-| Before sleep | The talk key cannot start the microphone. No chat commands reach Carl. Pause holds the bar and the scene together. |
+| Before sleep | The talk key works only while Dr. Vale asks about Carl. No chat commands reach Carl. Pause holds the bar and the scene together. |
 | Door | Looking down the corridor does nothing. Walking out ends the visit without a failure message. |
 | Researchers | Captions communicate prior consent. No signature prompt or puzzle blocks the story. |
 | Sleep | The empty bar remains visible against black, then disappears on waking. |

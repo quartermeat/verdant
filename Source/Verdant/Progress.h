@@ -25,6 +25,8 @@ struct FProgress
     int32 Music = 2;
     /** The same, for Carl speaking aloud. */
     int32 Voice = 2;
+    /** What the player told Dr. Vale about Carl, one question and answer each. It shapes how he speaks. */
+    TArray<FString> Described;
     /** No save was found, so the player may need the first hints. */
     bool bNew = true;
 

@@ -179,7 +179,7 @@ void AHospitalFlowHUD::Enter(AVerdantGameMode& Mode)
 {
     if (Phase != EVisit::Waiting || IsEngineExitRequested()) return;
     FParse::Value(FCommandLine::Get(), TEXT("-BedsideProbe="), Probe);
-    if (!Probe.IsEmpty() && Probe != TEXT("stay") && Probe != TEXT("leave") && Probe != TEXT("early") && Probe != TEXT("escape"))
+    if (!Probe.IsEmpty() && Probe != TEXT("stay") && Probe != TEXT("leave") && Probe != TEXT("early") && Probe != TEXT("escape") && Probe != TEXT("answer"))
     {
         BedsideFlow::Stop(TEXT("Unknown probe"));
         return;
@@ -196,6 +196,52 @@ void AHospitalFlowHUD::Enter(AVerdantGameMode& Mode)
     if (!Probe.IsEmpty() || FApp::IsUnattended()) Phase = EVisit::Bedside;
     else ShowTitle();
     UE_LOG(LogBedside, Display, TEXT("ENTER visitor active, Carl and game HUD withheld"));
+}
+
+void AHospitalFlowHUD::EndPlay(const EEndPlayReason::Type Reason)
+{
+    Speech.Cancel();
+    Super::EndPlay(Reason);
+}
+
+void AHospitalFlowHUD::Next()
+{
+    if (!Heard.IsEmpty() && Tuning.Questions.IsValidIndex(Question))
+    {
+        Described.Add(Tuning.Questions[Question] + TEXT(" ") + Heard);
+        UE_LOG(LogBedside, Display, TEXT("ANSWER %d, %d letters"), Question + 1, Heard.Len());
+        Unanswered = 0;
+    }
+    // Whoever stays silent twice does not want to talk about it.
+    else if (++Unanswered >= 2) Question = Tuning.Questions.Num();
+    ++Question;
+    Heard.Reset();
+    HeardFor = -1;
+    AskedFor = 0;
+    if (Question >= Tuning.Questions.Num()) UE_LOG(LogBedside, Display, TEXT("QUESTIONS over, %d answered"), Described.Num());
+}
+
+bool AHospitalFlowHUD::Ask(float Seconds)
+{
+    // The thanks stay up for a moment after the last answer.
+    if (Question >= Tuning.Questions.Num()) return !Described.IsEmpty() && !Tuning.Thanks.IsEmpty() && (AskedFor += Seconds) < 3;
+    FString Words = Speech.Tick(*PlayerOwner);
+    const bool bProbe = Probe == TEXT("answer");
+    if (bProbe && AskedFor > .2f && HeardFor < 0 && Question < 2) Words = Question == 0 ? TEXT("Stubborn, \"kind\" and very dry.") : TEXT("He called me Captain.");
+    // Without a microphone there is nothing to ask for.
+    if (!bProbe && !Speech.IsReady()) { Question = Tuning.Questions.Num(); return false; }
+    if (Speech.IsBusy())
+    {
+        // Speaking again replaces an answer that was misheard.
+        Heard.Reset();
+        HeardFor = -1;
+        AskedFor = 0;
+        return true;
+    }
+    if (!Words.IsEmpty()) { Heard = Words.Left(240); HeardFor = 0; }
+    if (HeardFor >= 0) { if ((HeardFor += Seconds) > (bProbe ? .2f : 3.f)) Next(); }
+    else if ((AskedFor += Seconds) > (bProbe ? .5 : Tuning.Silence)) Next();
+    return true;
 }
 
 void AHospitalFlowHUD::ReadTuning()
@@ -217,6 +263,12 @@ void AHospitalFlowHUD::ReadTuning()
             || (Data->HasField(TEXT("title")) && (!Data->TryGetStringField(TEXT("title"), Proposed.Title) || Proposed.Title.Len() > 80))
             || (Data->HasField(TEXT("button")) && (!Data->TryGetStringField(TEXT("button"), Proposed.Button) || Proposed.Button.IsEmpty() || Proposed.Button.Len() > 30))
             || !Data->TryGetArrayField(TEXT("captions"), Lines) || Lines->IsEmpty() || Lines->Num() > 100) return false;
+        Data->TryGetStringField(TEXT("thanks"), Proposed.Thanks);
+        if (Proposed.Thanks.Len() > 180) return false;
+        if (Data->HasField(TEXT("questions")) && (!Data->TryGetStringArrayField(TEXT("questions"), Proposed.Questions) || Proposed.Questions.Num() > 12)) return false;
+        for (const FString& Q : Proposed.Questions) if (Q.IsEmpty() || Q.Len() > 160) return false;
+        if (Data->HasField(TEXT("ask_at")) && (!Data->TryGetNumberField(TEXT("ask_at"), Proposed.AskAt) || !(Proposed.AskAt > 0 && Proposed.AskAt < 1))) return false;
+        if (Data->HasField(TEXT("silence_seconds")) && (!Data->TryGetNumberField(TEXT("silence_seconds"), Proposed.Silence) || !(Proposed.Silence >= 2 && Proposed.Silence <= 120))) return false;
         double Previous = 0;
         for (const auto& Line : *Lines)
         {
@@ -242,7 +294,12 @@ void AHospitalFlowHUD::ReadTuning()
 void AHospitalFlowHUD::ShowTitle()
 {
     Phase = EVisit::Title;
-    PhaseTime = Fraction = 0;
+    PhaseTime = Fraction = AskedFor = 0;
+    Speech.Cancel();
+    Question = Unanswered = 0;
+    HeardFor = -1;
+    Heard.Reset();
+    Described.Reset();
     Visitor->Arrive(*PlayerOwner);
     PlayerOwner->FlushPressedKeys();
     PlayerOwner->SetShowMouseCursor(true);
@@ -282,6 +339,10 @@ void AHospitalFlowHUD::Bedside(float Seconds)
     if ((PollIn -= Seconds) <= 0) { PollIn = .25f; ReadTuning(); }
     Visitor->Walk(*PlayerOwner, Seconds);
     const float Old = Fraction;
+    // Other tests keep their own pace, and nobody can answer in them.
+    const bool bAsks = Probe == TEXT("answer") || (Probe.IsEmpty() && !FApp::IsUnattended());
+    bAsking = bAsks && Old >= Tuning.AskAt && Ask(Seconds);
+    if (bAsking) Seconds = 0;
     // Apply edits to the remaining pace without rewinding any performed cues.
     Fraction = FMath::Min(1.f, Old + Seconds / (Probe.IsEmpty() ? float(Tuning.Duration) : 6.f));
     const auto Crossed = [Old, this](float At) { return Old < At && Fraction >= At; };
@@ -302,6 +363,7 @@ void AHospitalFlowHUD::Bedside(float Seconds)
     {
         Phase = EVisit::Leaving;
         PhaseTime = 0;
+        Speech.Cancel();
         UE_LOG(LogBedside, Display, TEXT("LEAVE crossed doorway at %.3f"), Old);
         return;
     }
@@ -310,7 +372,9 @@ void AHospitalFlowHUD::Bedside(float Seconds)
     if (Crossed(.88f)) { Visitor->Sit(*PlayerOwner); UE_LOG(LogBedside, Display, TEXT("CHAIR")); }
     Room->Present(Fraction);
     Room->Seated(Visitor->bSeated);
-    People->Present(Fraction);
+    // She shifts her weight a little while she waits.
+    People->Present(bAsking ? Fraction - .002f * (1 - FMath::Cos(float(GetWorld()->GetTimeSeconds() - AskingSince) * .9f)) : Fraction);
+    if (!bAsking) AskingSince = GetWorld()->GetTimeSeconds();
     for (const FCaption& C : Tuning.Lines)
         if (Crossed(float(C.Start))) UE_LOG(LogBedside, Display, TEXT("CAPTION %s"), *C.Text);
     if (Fraction >= 1)
@@ -321,12 +385,13 @@ void AHospitalFlowHUD::Bedside(float Seconds)
     }
 }
 
-void AVerdantGameMode::WakeFromHospital(APlayerController* PC)
+void AVerdantGameMode::WakeFromHospital(APlayerController* PC, const TArray<FString>& Described)
 {
     DefaultPawnClass = AWanderer::StaticClass();
     HUDClass = AVerdantHUD::StaticClass();
     Planet = GetWorld()->SpawnActor<APlanetWorld>();
     RestartPlayer(PC);
+    Planet->Progress.Described = Described;
     Planet->Progress.Save();
 }
 
@@ -373,7 +438,7 @@ void AHospitalFlowHUD::Tick(float DeltaSeconds)
             Room->Destroy();
             People->Destroy();
             AVerdantGameMode* Mode = GetWorld()->GetAuthGameMode<AVerdantGameMode>();
-            Mode->WakeFromHospital(PlayerOwner);
+            Mode->WakeFromHospital(PlayerOwner, Described);
             if (!Probe.IsEmpty())
             {
                 int32 Companions = 0, Walkers = 0;
@@ -406,7 +471,7 @@ void AHospitalFlowHUD::Tick(float DeltaSeconds)
         if (PhaseTime >= 5)
         {
             APlayerController* PC = PlayerOwner;
-            const bool bDone = Probe == TEXT("stay") || Probe == TEXT("escape");
+            const bool bDone = Probe == TEXT("stay") || Probe == TEXT("escape") || Probe == TEXT("answer");
             PC->FlushPressedKeys();
             PC->ClientSetHUD(AVerdantHUD::StaticClass());
             if (!PC->GetHUD<AVerdantHUD>()) { BedsideFlow::Stop(TEXT("HUD handoff failed")); return; }
@@ -488,7 +553,15 @@ void AHospitalFlowHUD::DrawHUD()
         }
         break;
     case EVisit::Bedside:
-        for (const FCaption& C : Tuning.Lines)
+        if (bAsking)
+        {
+            const bool bOver = !Tuning.Questions.IsValidIndex(Question);
+            Caption(bOver ? Tuning.Thanks : Tuning.Questions[Question], H * .74f, 1.3f * Unit);
+            if (!bOver)
+                Caption(HeardFor >= 0 ? TEXT("\"") + Heard + TEXT("\"") : Speech.IsListening() ? FString(TEXT("Listening..."))
+                    : Speech.IsBusy() ? FString(TEXT("...")) : FString(TEXT("Hold T to answer, or say nothing.")), H * .82f, 1.05f * Unit);
+        }
+        else for (const FCaption& C : Tuning.Lines)
             if (Fraction >= C.Start && Fraction < C.End) Caption(C.Text, H * .74f, 1.3f * Unit);
         if (Fraction > .85f && Fraction < .91f)
             Black((.03f - FMath::Abs(Fraction - .88f)) / .022f);

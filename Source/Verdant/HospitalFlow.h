@@ -1,5 +1,6 @@
 #pragma once
 #include "GameFramework/HUD.h"
+#include "Speech.h"
 #include "GameFramework/Pawn.h"
 #include "HospitalFlow.generated.h"
 
@@ -55,6 +56,9 @@ private:
         double Duration = 110, Width = 225, Darkness = 2, Credits = 6;
         FString Title = TEXT("Welcome to Carl's world"), Button = TEXT("Start");
         TArray<FCaption> Lines;
+        TArray<FString> Questions;
+        double AskAt = .592, Silence = 12;
+        FString Thanks;
     } Tuning;
     void ReadTuning();
     /** The room waits, still, until the player presses Start. */
@@ -63,6 +67,18 @@ private:
     /** Back to the start of the visit. Escape does this until the player wakes. */
     void ShowTitle();
     int32 Rewinds = 0;
+    virtual void EndPlay(const EEndPlayReason::Type Reason) override;
+    /** Dr. Vale asks about Carl and the clock waits. False once she is done. */
+    bool Ask(float Seconds);
+    void Next();
+    FSpeech Speech;
+    /** The question she is on, or past the last when she is done. */
+    int32 Question = 0, Unanswered = 0;
+    bool bAsking = false;
+    double AskingSince = 0;
+    float AskedFor = 0, HeardFor = -1;
+    FString Heard;
+    TArray<FString> Described;
     void Bedside(float Seconds);
     void Caption(const FString& Words, float Y, float Scale);
     void SleepBar(float Remaining, float Unit);

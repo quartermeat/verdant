@@ -71,6 +71,7 @@ void FProgress::Load()
     ReadAmounts(*O, TEXT("carl_pack"), His);
     for (const TPair<FString, float>& P : His) Pack.FindOrAdd(P.Key) += P.Value;
     ReadList(*O, TEXT("learned"), Learned);
+    O->TryGetStringArrayField(TEXT("described"), Described);
     O->TryGetNumberField(TEXT("music"), Music);
     O->TryGetNumberField(TEXT("voice"), Voice);
     const TArray<TSharedPtr<FJsonValue>>* Stones;
@@ -96,6 +97,12 @@ void FProgress::Save()
     O->SetArrayField(TEXT("open_gates"), List(Gates));
     O->SetArrayField(TEXT("beaten"), List(Beaten));
     O->SetArrayField(TEXT("learned"), List(Learned));
+    if (!Described.IsEmpty())
+    {
+        TArray<TSharedPtr<FJsonValue>> Told;
+        for (const FString& Line : Described) Told.Add(MakeShared<FJsonValueString>(Line));
+        O->SetArrayField(TEXT("described"), Told);
+    }
     O->SetNumberField(TEXT("music"), Music);
     O->SetNumberField(TEXT("voice"), Voice);
     TArray<TSharedPtr<FJsonValue>> Stones;

@@ -4,6 +4,7 @@
 
 The owner wants to play the whole game from the hospital on, until they say otherwise: `make hospital`. "This is amazing."
 
+- **Dr. Vale's questions (v0.19.0).** In the hospital she asks about Carl, and the clock waits. The player answers with T. The answers go into the save as `described`, and Carl wakes as that person. Two silences in a row end the questions, and without any answers he is the usual Carl. The owner played it with their microphone: "so satisfying". Checked with `-BedsideProbe=answer` and with Carl's real model on two descriptions: he took on both and stayed honest about what he can't do. The questions are not asked without Voxtype.
 - **Escape (v0.18.0)** returns to the start screen until the player wakes. In Verdant it frees the mouse, as before. Checked with simulated key presses during the visit and the credits (`-BedsideProbe=escape`).
 - **Hospital opening.** [Guide](HOSPITAL-PREVIEW.md). Title screen, Start button, 110 seconds at the bedside, then Verdant. Walking out of the door ends the game with the credits. The owner has played both endings.
 - **Live fights.** `World/bosses.json` holds the Warden's, the Husk's and the Drift's numbers and is read during a fight. `World/hospital.json` works the same way.

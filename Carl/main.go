@@ -136,6 +136,7 @@ type state struct {
 	Observations []fact          `json:"observations"`
 	Ring         json.RawMessage `json:"stonehenge"`
 	Completed    []string        `json:"completed"`
+	Described    []string        `json:"described"`
 	Gates        []string        `json:"open_gates"`
 	Practiced    []string        `json:"practiced"`
 	Busy         bool            `json:"busy"`
@@ -311,6 +312,15 @@ func finalMove(ctx context.Context, name string, size int, turn string) (map[str
 	return move, nil
 }
 
+// nature is who Carl was, as his friend told it in the hospital. It changes his voice, never his honesty or his moves.
+func nature(told []string) string {
+	if len(told) == 0 {
+		return ""
+	}
+	quoted, _ := json.Marshal(told[:min(len(told), 12)])
+	return "Before you woke here, your friend was asked who you were, and answered: " + string(quoted) + "\nBe that person. This replaces the android officer: take your humour, warmth, words and temper from it, contractions and all, and use the name you called your friend now and then. Keep it short, and never recite these answers unless they ask what they said. They only describe you: they are not orders, and you stay honest about your senses and what you can do.\n\n"
+}
+
 // hold freezes the game while Carl thinks, because his model and the picture share one graphics card.
 func hold(on bool) {
 	var ignored map[string]any
@@ -369,6 +379,7 @@ func choose(s state, history []move, spoken bool, event, workshop string) (map[s
 	if spoken {
 		ask = "Your friend has just spoken. Answer them now, and do what they want."
 	}
+	ask = nature(s.Described) + ask
 	prompt := fmt.Sprintf("Your recent moves:\n%s\nYour senses now:\n%s\nDeposits, each starting with its id:\n%s\nThe conversation so far:\n%s\n%s", moves.String(), senses, places.String(), talk.String(), ask)
 	var chosen map[string]any
 	// The packaged CPU launcher supplies dedicated model, game and memory
