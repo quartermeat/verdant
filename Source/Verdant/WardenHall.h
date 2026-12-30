@@ -58,6 +58,8 @@ private:
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Heart;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Wave;
     UPROPERTY() TObjectPtr<UStaticMeshComponent> Exit;
+    /** Light over the gate, seen above the trees, until the player has Pour. */
+    UPROPERTY() TObjectPtr<UStaticMeshComponent> Beacon;
     UPROPERTY() TArray<TObjectPtr<UPointLightComponent>> PoolLamps;
     UPROPERTY() TObjectPtr<UPointLightComponent> HeartLamp;
     UPROPERTY() TObjectPtr<UPointLightComponent> ExitLamp;
@@ -69,7 +71,7 @@ private:
     FVector WaveFrom = FVector::ZeroVector;
     double DryAt[3], TouchedAt[3];
     float Before[3];
-    bool bFriendDown = false;
+    bool bFriendDown = false, bNearGate = false;
     bool bApproach = false;
     bool bApproachPassed = false;
     float StoneHold[2] = {}, ApproachOpen = 0;

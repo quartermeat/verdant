@@ -91,6 +91,7 @@ void FProgress::Save()
 {
     if (Path.IsEmpty()) return;
     const TSharedRef<FJsonObject> O = MakeShared<FJsonObject>();
+    if (FParse::Param(FCommandLine::Get(), TEXT("Hospital"))) O->SetBoolField(TEXT("hospital_awake"), true);
     O->SetArrayField(TEXT("skills"), List(Skills));
     O->SetArrayField(TEXT("open_gates"), List(Gates));
     O->SetArrayField(TEXT("beaten"), List(Beaten));

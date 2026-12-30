@@ -8,6 +8,15 @@ class APlanetWorld;
 class UPointLightComponent;
 class UStaticMeshComponent;
 
+/** One number of a fight that World/bosses.json can change while the game runs. A key that is missing there means the usual value. */
+struct FKnob
+{
+    FKnob(const TCHAR* InKey, float& InValue, float InLeast, float InMost) : Key(InKey), Value(&InValue), Usual(InValue), Least(InLeast), Most(InMost) {}
+    const TCHAR* Key;
+    float* Value;
+    float Usual, Least, Most;
+};
+
 /** What every dungeon shares: a closed room high above the planet, its gate on the ground, and messages for the player and Carl. */
 UCLASS(Abstract)
 class ADungeon : public AActor
@@ -68,6 +77,10 @@ protected:
     FVector BasinPlace() const { return BasinAt; }
     /** How fast a broken gate basin loses what is poured in. */
     virtual float GateLeak() const { return 0; }
+    /** Reads this fight's section of World/bosses.json again when the file has changed. True when a number did. */
+    bool Retune(const TCHAR* Section, TArrayView<const FKnob> Knobs);
+    /** Gives a deposit a new size and keeps it as full as it was. */
+    void Resize(int32 Id, float Full);
     /** Finds the player and Carl. False until the player is here. */
     bool FindPeople();
     UStaticMeshComponent* Part(const struct FShape& Shape, const TCHAR* Material, USceneComponent* Parent);
@@ -86,5 +99,7 @@ private:
     FVector2D GateAt = FVector2D::ZeroVector;
     FString GateKey;
     int32 GateId = INDEX_NONE;
+    FDateTime TunedAt = FDateTime::MinValue();
+    double NextLook = 0;
     bool bOpen = false, bNear = false;
 };

@@ -12,12 +12,18 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "EngineUtils.h"
+#include "Dom/JsonObject.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
 #include "HallShapes.h"
 #include "Kismet/GameplayStatics.h"
 #include "PlanetWorld.h"
 #include "PlantShapes.h"
+#include "Misc/FileHelper.h"
+#include "Misc/Paths.h"
+#include "Serialization/JsonReader.h"
+#include "Serialization/JsonSerializer.h"
 
 DEFINE_LOG_CATEGORY_STATIC(LogDungeon, Log, All);
 
@@ -86,6 +92,48 @@ UBoxComponent* ADungeon::Block(const FVector& At, const FVector& Half, float Yaw
     B->RegisterComponent();
     B->SetWorldLocationAndRotation(At, FRotator(0, Yaw, 0));
     return B;
+}
+
+bool ADungeon::Retune(const TCHAR* Section, TArrayView<const FKnob> Knobs)
+{
+    const double Now = FPlatformTime::Seconds();
+    if (Now < NextLook) return false;
+    NextLook = Now + 0.25;
+    const FString Path = FPaths::ProjectDir() / TEXT("World/bosses.json");
+    const FDateTime Stamp = IFileManager::Get().GetTimeStamp(*Path);
+    if (Stamp == TunedAt) return false;
+    TunedAt = Stamp;
+    FString Text;
+    TSharedPtr<FJsonObject> Root;
+    if (!FFileHelper::LoadFileToString(Text, *Path) || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Root) || !Root)
+    {
+        UE_LOG(LogDungeon, Warning, TEXT("bosses.json is unreadable; %s keeps its numbers"), Section);
+        return false;
+    }
+    const TSharedPtr<FJsonObject>* Found = nullptr;
+    const TSharedPtr<FJsonObject> Mine = Root->TryGetObjectField(Section, Found) ? *Found : MakeShared<FJsonObject>();
+    for (const auto& Pair : Mine->Values)
+        if (!Knobs.ContainsByPredicate([&](const FKnob& K) { return FString(*Pair.Key) == K.Key; })) UE_LOG(LogDungeon, Warning, TEXT("bosses.json: %s has no \"%s\""), Section, *FString(*Pair.Key));
+    bool bChanged = false;
+    for (const FKnob& K : Knobs)
+    {
+        double Asked = K.Usual;
+        if (Mine->HasField(K.Key) && !Mine->TryGetNumberField(K.Key, Asked)) { UE_LOG(LogDungeon, Warning, TEXT("bosses.json: %s.%s is not a number"), Section, K.Key); continue; }
+        const float Next = FMath::Clamp(float(Asked), K.Least, K.Most);
+        if (Next != float(Asked)) UE_LOG(LogDungeon, Warning, TEXT("bosses.json: %s.%s must be from %g to %g"), Section, K.Key, K.Least, K.Most);
+        if (Next == *K.Value) continue;
+        UE_LOG(LogDungeon, Display, TEXT("%s.%s: %g, was %g"), Section, K.Key, Next, *K.Value);
+        *K.Value = Next;
+        bChanged = true;
+    }
+    return bChanged;
+}
+
+void ADungeon::Resize(int32 Id, float Full)
+{
+    FDeposit& D = Planet->DepositsForDungeon()[Id];
+    D.Left = D.Full > 0 ? D.Left / D.Full * Full : 0;
+    D.Full = Full;
 }
 
 void ADungeon::Announce(const FString& Text)

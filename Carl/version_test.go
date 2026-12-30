@@ -6,7 +6,7 @@ import (
 )
 
 func TestVersionJSON(t *testing.T) {
-	const info = `{"version":"0.16.1","commit":"0123456789abcdef0123456789abcdef01234567","dirty":false}`
+	const info = `{"version":"0.17.0","commit":"0123456789abcdef0123456789abcdef01234567","dirty":false}`
 	stamp := func(data string) string {
 		return "VERDANT_BUILD_INFO_B64:" + base64.StdEncoding.EncodeToString([]byte(data)) + ":END"
 	}

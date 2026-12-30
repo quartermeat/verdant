@@ -1,0 +1,35 @@
+{
+  "warden": {
+    "pool_amount": 360,
+    "pool_dry_seconds": 38,
+    "pool_refill_after": 3,
+    "pool_refill_rate": 25,
+    "armour_amount": 90,
+    "heart_amount": 450,
+    "kneel_seconds": 20,
+    "walk_seconds": 5,
+    "wind_up_seconds": 4.5,
+    "slam_seconds": 1.2,
+    "wave_speed": 900
+  },
+  "husk": {
+    "root_amount": 150,
+    "root_dries_per_second": 7.5,
+    "heart_amount": 900,
+    "heart_open_seconds": 14,
+    "spring_refill_rate": 150,
+    "sweep_every": 10,
+    "sweep_warning_seconds": 2.2,
+    "sweep_speed": 72,
+    "spray_every": 13,
+    "spray_seconds": 2,
+    "spray_amount": 45
+  },
+  "drift": {
+    "bowl_amount": 240,
+    "sit_seconds": 13,
+    "rest_seconds": 14,
+    "gust_every": 8,
+    "gust_warning_seconds": 2.4
+  }
+}

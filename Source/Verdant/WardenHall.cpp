@@ -31,9 +31,15 @@ namespace
 
     // The fight. At 18 a second, one person needs 20 s for a pool. Dry time is under two pools' work, so one person can
     // never dry all three. Once it kneels, the pools wait: every kneel is equally long, however slowly they were drained.
-    constexpr float PoolAmount = 360, DrySeconds = 38, PlateAmount = 90, HeartAmount = 450;
-    constexpr float RefillAfter = 3, RefillRate = 25, KneelSeconds = 20;
-    constexpr float WalkSeconds = 5, WindSeconds = 4.5f, SlamSeconds = 1.2f, WaveSpeed = 900, WaveHeight = 60;
+    // World/bosses.json can change these while the game runs.
+    float PoolAmount = 360, DrySeconds = 38, PlateAmount = 90, HeartAmount = 450;
+    float RefillAfter = 3, RefillRate = 25, KneelSeconds = 20;
+    float WalkSeconds = 5, WindSeconds = 4.5f, SlamSeconds = 1.2f, WaveSpeed = 900;
+    constexpr float WaveHeight = 60;
+    const FKnob Knobs[] = {
+        {TEXT("pool_amount"), PoolAmount, 10, 5000}, {TEXT("pool_dry_seconds"), DrySeconds, 1, 600}, {TEXT("pool_refill_after"), RefillAfter, 0, 600}, {TEXT("pool_refill_rate"), RefillRate, 0, 1000},
+        {TEXT("armour_amount"), PlateAmount, 1, 5000}, {TEXT("heart_amount"), HeartAmount, 1, 10000}, {TEXT("kneel_seconds"), KneelSeconds, 1, 600},
+        {TEXT("walk_seconds"), WalkSeconds, 0.5f, 120}, {TEXT("wind_up_seconds"), WindSeconds, 0.5f, 60}, {TEXT("slam_seconds"), SlamSeconds, 0.2f, 30}, {TEXT("wave_speed"), WaveSpeed, 100, 4000}};
 
     // Reserved deposits: three pools, four plates, one heart.
     constexpr int32 FirstPlate = 3, HeartId = 7;
@@ -166,6 +172,12 @@ void AWardenHall::BeginPlay()
     const FVector2D Gate = GatePlace();
     const FVector GateAt(Gate.X, Gate.Y, Planet->HeightAt(Gate.X, Gate.Y));
     Part(Doorway(FLinearColor(0.2f, 0.6f, 1, 1)), TEXT("M_Glow"), RootComponent)->SetWorldLocationAndRotation(GateAt, FRotator(0, (-GateAt).Rotation().Yaw, 0));
+    // This is where a new player starts, and its gate looks like the others. A light stands over it until they have Pour.
+    FShape Light;
+    Light.Tube({FVector(0, 0, 525), FVector(0, 0, 2500), FVector(0, 0, 6000)}, {38, 30, 4}, 10, FLinearColor(0.2f, 0.6f, 1, 1), 0);
+    Beacon = Part(Light, TEXT("M_Glow"), RootComponent);
+    Beacon->SetWorldLocation(GateAt);
+    Beacon->SetCastShadow(false);
 
     for (int32 I = 0; I < 3; ++I)
     {
@@ -279,6 +291,7 @@ void AWardenHall::Leave()
 {
     bInside = false;
     bApproach = false;
+    bNearGate = true;
     EndId = APlanetWorld::WardenDeposits;
     Planet->SetIndoors(false);
     const FVector2D G = GatePlace() - GatePlace().GetSafeNormal() * 500;
@@ -293,13 +306,24 @@ void AWardenHall::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (Retune(TEXT("warden"), Knobs))
+    {
+        for (int32 I = 0; I < 3; ++I) { Resize(I, PoolAmount); Before[I] = Planet->AllDeposits()[I].Left; }
+        for (int32 I = 0; I < 4; ++I) Resize(FirstPlate + I, PlateAmount);
+        Resize(HeartId, HeartAmount);
+    }
     if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) TestFight(DeltaSeconds);
     const FVector P = Player->GetActorLocation();
     if (!bInside)
     {
         const FVector2D G = GatePlace();
-        if (FVector2D::Distance(FVector2D(P), G) < 170 && P.Z < Centre.Z - 5000) Enter();
+        const float Away = FVector2D::Distance(FVector2D(P), G);
+        Beacon->SetVisibility(!Planet->CanPour());
+        if (Away < 170 && P.Z < Centre.Z - 5000) { Enter(); return; }
+        // Said once each time the player walks up, as at the sealed gates.
+        if (!bNearGate && Away < 800 && !Planet->CanPour() && !At(GetWorld(), P)) Announce(TEXT("The Drowned Hall. Walk into the light."));
+        bNearGate = Away < (bNearGate ? 1000 : 800);
         return;
     }
     if (bApproach) { TickApproach(DeltaSeconds); return; }

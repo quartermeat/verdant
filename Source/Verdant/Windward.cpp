@@ -25,7 +25,12 @@ namespace
     constexpr float Island = 1800, WallX = -1840, LeeEnd = -3050, LeeHalf = 560, ExitX = 1960, ExitHigh = 560;
 
     // One person fills a bowl in 8 s, two in 4 s. It sits for 13 s, flies 14 s between towers, and a gust comes about every 8 s.
-    constexpr float BowlFull = 240, SitSeconds = 13, RestSeconds = 14, GustEvery = 8, GustWarn = 2.4f, SeamFull = 100, SpringFull = 300;
+    // World/bosses.json can change these while the game runs.
+    float BowlFull = 240, SitSeconds = 13, RestSeconds = 14, GustEvery = 8, GustWarn = 2.4f;
+    constexpr float SeamFull = 100, SpringFull = 300;
+    const FKnob Knobs[] = {
+        {TEXT("bowl_amount"), BowlFull, 5, 5000}, {TEXT("sit_seconds"), SitSeconds, 1, 600}, {TEXT("rest_seconds"), RestSeconds, 0, 600},
+        {TEXT("gust_every"), GustEvery, 1, 300}, {TEXT("gust_warning_seconds"), GustWarn, 0.3f, 30}};
     constexpr int32 Bowls = APlanetWorld::WindBowls, Silver = Bowls + 3, SeamId = Bowls + 4, VentId = Bowls + 5;
 
     const FVector Towers[] = {FVector(1200, 0, 0), FVector(-600, 1080, 0), FVector(-600, -1080, 0)};
@@ -341,6 +346,7 @@ void AWindward::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (Retune(TEXT("drift"), Knobs)) for (int32 I = 0; I < 3; ++I) Resize(Bowls + I, BowlFull);
     if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) Test(DeltaSeconds);
     if (!bInside)

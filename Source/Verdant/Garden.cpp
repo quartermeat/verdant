@@ -29,10 +29,14 @@ namespace
     // Pouring moves 30 a second, so a root takes one person 5 s, plus about 2.5 to reach the next. Pinned, it dries in 20.
     // Alone, the first dries while the fourth is being poured. Two people with full packs need about 13 s.
     // The springs give 54 a second, so a packful of 300, enough for two roots, takes about 6 s.
-    constexpr float GateFull = 120, RootFull = 150, RootLeak = 7.5f, HeartFull = 900, OpenSeconds = 14;
-    constexpr float SpringFull = 300, SpringRate = 150, SpringFlow = 3;
-    constexpr float SweepEvery = 10, WarnSeconds = 2.2f, SweepSpeed = 72, ArmLong = 2400, ArmHigh = 60;
-    constexpr float SprayEvery = 13, SpraySeconds = 2, SprayAmount = 45;
+    // World/bosses.json can change these while the game runs.
+    float RootFull = 150, RootLeak = 7.5f, HeartFull = 900, OpenSeconds = 14, SpringRate = 150;
+    float SweepEvery = 10, WarnSeconds = 2.2f, SweepSpeed = 72, SprayEvery = 13, SpraySeconds = 2, SprayAmount = 45;
+    constexpr float GateFull = 120, SpringFull = 300, SpringFlow = 3, ArmLong = 2400, ArmHigh = 60;
+    const FKnob Knobs[] = {
+        {TEXT("root_amount"), RootFull, 5, 5000}, {TEXT("root_dries_per_second"), RootLeak, 0, 500}, {TEXT("heart_amount"), HeartFull, 5, 10000}, {TEXT("heart_open_seconds"), OpenSeconds, 1, 600}, {TEXT("spring_refill_rate"), SpringRate, 1, 2000},
+        {TEXT("sweep_every"), SweepEvery, 1, 300}, {TEXT("sweep_warning_seconds"), WarnSeconds, 0.3f, 30}, {TEXT("sweep_speed"), SweepSpeed, 5, 360},
+        {TEXT("spray_every"), SprayEvery, 1, 600}, {TEXT("spray_seconds"), SpraySeconds, 0.2f, 60}, {TEXT("spray_amount"), SprayAmount, 0, 5000}};
 
     constexpr int32 FirstRoot = APlanetWorld::GardenRoots, HeartId = FirstRoot + 4, Silver = HeartId + 1, Gold = HeartId + 2;
     const TCHAR* RootNames[] = {TEXT("north-east root"), TEXT("south-east root"), TEXT("south-west root"), TEXT("north-west root")};
@@ -316,6 +320,11 @@ void AGarden::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);
     if (!FindPeople()) return;
+    if (Retune(TEXT("husk"), Knobs))
+    {
+        for (int32 I = 0; I < 4; ++I) { Resize(FirstRoot + I, RootFull); Before[I] = Planet->AllDeposits()[FirstRoot + I].Left; }
+        Resize(HeartId, HeartFull);
+    }
     if (ApproachTestClock >= 0) TestApproach(DeltaSeconds);
     if (TestClock >= 0) Test(DeltaSeconds);
     if (!bInside)

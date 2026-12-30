@@ -1,5 +1,25 @@
 # Verdant handoff
 
+## The hospital, live fights and Carl's builders · v0.17.0 · December 30, 2026
+
+The owner wants to play the whole game from the hospital on, until they say otherwise: `make hospital`. "This is amazing."
+
+- **Hospital opening.** [Guide](HOSPITAL-PREVIEW.md). Title screen, Start button, 110 seconds at the bedside, then Verdant. Walking out of the door ends the game with the credits. The owner has played both endings.
+- **Live fights.** `World/bosses.json` holds the Warden's, the Husk's and the Drift's numbers and is read during a fight. `World/hospital.json` works the same way.
+- **Voice.** Holding T sends the words straight to Carl, with no chat box that keys could change. The owner tried it: "That was beautiful."
+- **Drowned Hall.** A tall blue light stands over its gate until you can pour.
+- **Carl's builders.** [Design](CARL-BUILDERS.md). Carl can ask coding agents outside the game for a change after a spoken yes.
+- **[A scripted stand-in](AUTOPLAYER.md)** for the player is written up, not built.
+
+Checked: the editor build, Go tests and vet, all seven modes of `Tools/stonehenge_check.py`, and the hospital's stay, early exit and later exit probes. The opening was seen on screen in light graphics mode.
+
+Not checked:
+
+- Carl's builders have only run with stand-ins for the agents. No real agent has changed the game yet. The restart after a finished change is untested. They are off in the hospital campaign, because it uses a save of its own.
+- No packaged build has been made with the hospital.
+- Nobody has looked at the blue light on screen on purpose. A new save shows it.
+- The hospital still needs an art pass.
+
 ## Linux release traceability · v0.16.1
 
 Use [release verification](RELEASE.md) for tagged builds, binary identity, archive checks and the pre-publication checklist. Game and companion versions are embedded at compile time. The generated GitHub notes compare with the preceding tag. The first comparison uses the local v0.16.0 campaign baseline. This workflow does not publish or grant redistribution rights.

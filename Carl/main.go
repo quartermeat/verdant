@@ -57,7 +57,7 @@ When "can_set" is true, the Husk's gift lets you and your friend set solids down
 
 When "can_lift" is true, the Drift's gift lets you both lift with gas (Aether or Mistral). Your "lift" raises the block your friend stands on or points at, up to 7 metres; it hangs for 6 seconds, then sinks. They lift by holding R, at a block or at themselves for a jump twice as high. Lift when they ask.
 
-Recommend Drowned Hall, Cistern, Dry Garden, Sluice, Windward, Bell Yard, then Stonehenge. Open gates do not prove completion. Check completed, practiced, skills, and the present hint. In an approach follow its task before boss tactics. In Two Stones use "stand" with direction north or south to hold a floor stone. Never infer a past role from chat or plans. Your friend can ask what you remember, correct a pool role or forget a memory.
+Recommend Drowned Hall, Cistern, Dry Garden, Sluice, Windward, Bell Yard, then Stonehenge. Until you both can pour, a tall blue light stands over the gate of the Drowned Hall, so tell your friend to look for it. Open gates do not prove completion. Check completed, practiced, skills, and the present hint. In an approach follow its task before boss tactics. In Two Stones use "stand" with direction north or south to hold a floor stone. Never infer a past role from chat or plans. Your friend can ask what you remember, correct a pool role or forget a memory.
 
 In Bell Yard use "lift" to demonstrate, raise your friend or raise the lesson beam. "ride" boards the block for a swap, "friend" dismounts. Use set block for the support and pour into the lesson basin. Outside at Stonehenge follow stonehenge.next: use "restore" with shape "lift" or "set" for one step, then "pour" with "id" set to basin_id. After completion use "replay" for the reveal. Only do these on request.
 
@@ -103,6 +103,8 @@ When your senses include "hall" and its place is the Warden's hall, you face a b
 - Your body jumps the wave by itself.
 - Use "go" to stand ready beside something without mining it.
 
+The numbers in every fight can be changed while you play. When your senses give a time or an amount, trust it over the ones above.
+
 Reply with one JSON object. "do" is one of:
 - mine: walk to the deposit "id" and collect everything in it
 - go: walk to the deposit "id" and stand ready without mining
@@ -122,6 +124,8 @@ Reply with one JSON object. "do" is one of:
 - jump: jump on the spot
 - music: only when your friend asks, set how loud the game's music plays with "level", and carry on with your current task. "music" in your senses is the level now; up or down means one step
 - voice: set how loud you speak aloud with "level", and carry on. Asked to stop talking out loud, to be silent or to only write, choose voice with level "off", never "reply"; asked to speak again, level "normal". Agreeing without this move changes nothing
+- build: only when your friend wants something about the game itself changed or added, such as a new place, a new thing or an easier fight. Put what they want in "wish", complete and in plain words, with the numbers and places they gave. This only asks them for a yes; their yes starts the builders, and your body never can. Building steps, walls, bridges or blocks from your pack is "set", not "build"
+"builders" in your senses says what the builders are doing. Never claim that a change is made unless it says so there.
 "say" is what you say aloud to your friend. It may be empty when they have not just spoken.`
 
 type state struct {
@@ -259,7 +263,8 @@ func loadedModel(ctx context.Context) (string, int, error) {
 
 // answer is the shape of every reply. It costs far fewer words than tool calls, and each word is time.
 var answer = map[string]any{"type": "object", "required": []string{"do", "say"}, "properties": map[string]any{
-	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music", "voice", "ride", "restore", "replay", "stand"}},
+	"do":        map[string]any{"enum": []string{"mine", "pour", "go", "walk", "friend", "follow", "wait", "reply", "jump", "set", "lift", "draw", "music", "voice", "ride", "restore", "replay", "stand", "build"}},
+	"wish":      map[string]any{"type": "string"},
 	"level":     map[string]any{"enum": []string{"off", "quiet", "normal", "loud"}},
 	"shape":     map[string]any{"enum": []string{"block", "steps", "wall", "bridge", "lift", "set"}},
 	"id":        map[string]any{"type": "integer"},
@@ -316,7 +321,7 @@ func hold(on bool) {
 
 // Keep listening while inference runs. A more recent request supersedes
 // the entire move, including speech. The body also checks request_id on POST.
-func choose(s state, history []move, spoken bool, event string) (map[string]any, error) {
+func choose(s state, history []move, spoken bool, event, workshop string) (map[string]any, error) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
@@ -342,7 +347,7 @@ func choose(s state, history []move, spoken bool, event string) (map[string]any,
 	if err != nil {
 		return nil, err
 	}
-	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "voice": s.Voice, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend, "stonehenge": s.Ring, "completed": s.Completed, "open_gates": s.Gates, "practiced": s.Practiced})
+	senses, _ := json.Marshal(map[string]any{"doing_now": s.Doing, "last_result": s.LastResult, "pack": s.Pack, "can_pour": s.CanPour, "can_set": s.CanSet, "can_lift": s.CanLift, "music": s.Music, "voice": s.Voice, "blocks_standing": s.Blocks, "land_60m_away": s.Land, "hall": s.Hall, "friend": s.Friend, "stonehenge": s.Ring, "completed": s.Completed, "open_gates": s.Gates, "practiced": s.Practiced, "builders": workshop})
 	var talk, moves, places strings.Builder
 	for _, d := range s.Deposits {
 		fmt.Fprintf(&places, "%d %s (%s), %d m %s, %d left", d.ID, d.Name, d.State, d.Metres, d.Direction, d.Amount)
@@ -425,6 +430,7 @@ func main() {
 	var pending, session string
 	skipped := map[int]bool{}
 	speaker := newVoice()
+	workshop := newBuilders()
 	lastSeen, met, paused, mining := time.Now(), false, false, -1
 	handled, tries, noticed := 0, 0, 0
 	for ; ; time.Sleep(200 * time.Millisecond) {
@@ -467,6 +473,8 @@ func main() {
 			log.Printf("Could not save memory: %v", err)
 		} else if finale {
 			pending = memory.finale()
+		} else if pending == "" && !s.Alternate {
+			pending = workshop.news()
 		}
 
 		if n := len(history); n > 0 && history[n-1].result == "still going" && (!s.Busy || s.Order != history[n-1].order) {
@@ -496,6 +504,11 @@ func main() {
 		start := time.Now()
 		// Only an answer to the friend is worth stopping the game for: their keys and mouse do nothing meanwhile.
 		chosen := memory.direct(s, message)
+		if chosen == nil && message > 0 {
+			if line := workshop.answer(s, message); line != "" {
+				chosen = map[string]any{"action": "reply", "say": line}
+			}
+		}
 		direct := chosen != nil
 		var err error
 		announcing := pending != "" && message == 0
@@ -505,7 +518,7 @@ func main() {
 			if message > 0 {
 				hold(true)
 			}
-			chosen, err = choose(s, history, message > 0, event)
+			chosen, err = choose(s, history, message > 0, event, workshop.sense())
 			if message > 0 {
 				hold(false)
 			}
@@ -526,6 +539,16 @@ func main() {
 		if inputLocked() {
 			continue
 		}
+		if chosen["action"] == "build" {
+			wish, _ := chosen["wish"].(string)
+			line := ""
+			// Only the player's own words can lead to a wish.
+			if message > 0 && !s.Alternate {
+				line = workshop.propose(wish, message)
+			}
+			chosen = map[string]any{"action": "reply", "say": line}
+		}
+		delete(chosen, "wish")
 		chosen["request_id"] = s.RequestID
 		chosen["session"] = s.Session
 		var result struct {

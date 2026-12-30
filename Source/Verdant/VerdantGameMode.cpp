@@ -5,6 +5,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/CommandLine.h"
 #include "BellYard.h"
+#include "HospitalFlow.h"
 #include "Cistern.h"
 #include "Companion.h"
 #include "Garden.h"
@@ -22,13 +23,25 @@ AVerdantGameMode::AVerdantGameMode() { DefaultPawnClass = AWanderer::StaticClass
 void AVerdantGameMode::InitGame(const FString& MapName, const FString& Options, FString& ErrorMessage)
 {
     Super::InitGame(MapName, Options, ErrorMessage);
-    Planet = GetWorld()->SpawnActor<APlanetWorld>();
+    if (FParse::Param(FCommandLine::Get(), TEXT("Hospital")) && AHospitalFlowHUD::NeedsOpening())
+    {
+        DefaultPawnClass = AHospitalVisitor::StaticClass();
+        HUDClass = AHospitalFlowHUD::StaticClass();
+    }
+    else Planet = GetWorld()->SpawnActor<APlanetWorld>();
     // Uncapped, the picture keeps the graphics card full and Carl's mind has to fight it for time.
     GEngine->SetMaxFPS(100);
 }
 
 void AVerdantGameMode::RestartPlayer(AController* NewPlayer)
 {
+    if (!Planet)
+    {
+        APlayerController* PC = Cast<APlayerController>(NewPlayer);
+        if (AHospitalFlowHUD* Opening = PC ? PC->GetHUD<AHospitalFlowHUD>() : nullptr)
+            Opening->Enter(*this);
+        return;
+    }
     // The ground must exist before anyone stands on it.
     Planet->EnsureBuilt();
     RestartPlayerAtTransform(NewPlayer, FTransform(FRotator(0, 25, 0), FVector(0, 0, Planet->HeightAt(0, 0) + 150)));

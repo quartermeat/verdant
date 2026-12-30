@@ -20,6 +20,9 @@ public class Verdant : ModuleRules
         }
         // PlanetWorld reads and watches this file outside the content pak.
         RuntimeDependencies.Add("$(ProjectDir)/World/planet.json", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/World/bosses.json", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/World/hospital.json", StagedFileType.NonUFS);
+        RuntimeDependencies.Add("$(ProjectDir)/World/HospitalStayed.pcm", StagedFileType.NonUFS);
         PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
         PublicDependencyModuleNames.AddRange(new[] { "Core", "CoreUObject", "Engine", "InputCore", "ProceduralMeshComponent", "AudioMixer" });
         PrivateDependencyModuleNames.AddRange(new[] { "ApplicationCore", "HTTPServer", "Slate", "SlateCore", "Json", "MeshDescription", "StaticMeshDescription", "MeshConversion" });

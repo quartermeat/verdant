@@ -1,0 +1,18 @@
+{
+    "title": "Welcome to Carl's world",
+    "button": "Start",
+    "seconds": 110,
+    "bar_width": 225,
+    "dark_seconds": 2,
+    "credits_seconds": 6,
+    "captions": [
+        {"from": 0.16, "to": 0.18, "text": "[A knock at the door]"},
+        {"from": 0.33, "to": 0.39, "text": "I'm Dr. Vale. Did Carl ever tell you about us?"},
+        {"from": 0.42, "to": 0.46, "text": "He joined a research program a few years ago."},
+        {"from": 0.46, "to": 0.505, "text": "Some of the work is classified. He might not have been able to tell you much."},
+        {"from": 0.51, "to": 0.555, "text": "He gave us permission to use his body for this research if this happened."},
+        {"from": 0.555, "to": 0.585, "text": "He signed it himself."},
+        {"from": 0.60, "to": 0.65, "text": "We're going ahead. You can stay here with him if you want."},
+        {"from": 0.765, "to": 0.795, "text": "Could I have a fresh pencil?"}
+    ]
+}

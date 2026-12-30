@@ -56,6 +56,8 @@ class Staging(unittest.TestCase):
         game = a.output / "Verdant"
         self.assertFalse((game / "Saved").exists())
         self.assertEqual((game / "World/planet.json").read_bytes(), (offline.ROOT / "World/planet.json").read_bytes())
+        for name in ("bosses.json", "hospital.json", "HospitalStayed.pcm"):
+            self.assertEqual((game / "World" / name).read_bytes(), (offline.ROOT / "World" / name).read_bytes())
         offline.check_package(a.output)
         with self.assertRaisesRegex(ValueError, "already exists"):
             offline.stage(a)

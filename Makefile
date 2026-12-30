@@ -3,9 +3,9 @@ UE_ROOT ?= $(HOME)/.local/opt/UE_5.9
 PROJECT := $(CURDIR)/Verdant.uproject
 BIN := $(UE_ROOT)/Engine/Binaries/Linux
 
-.PHONY: check build carl voice assets run editor
+.PHONY: check build carl voice assets run hospital editor
 check:
-	@python3 -m json.tool World/planet.json >/dev/null && python3 -m json.tool Verdant.uproject >/dev/null
+	@python3 -m json.tool World/planet.json >/dev/null && python3 -m json.tool World/bosses.json >/dev/null && python3 -m json.tool World/hospital.json >/dev/null && python3 -m json.tool Verdant.uproject >/dev/null
 	@python3 -c "import ast; ast.parse(open('Tools/make_assets.py').read())"
 
 build: check
@@ -13,6 +13,7 @@ build: check
 
 carl:
 	cd Carl && go vet . && go build -o ../Binaries/carl-player .
+	go build -o Binaries/builders ./Tools/builders
 
 # Carl's speaking voice: "joe" for Piper, CC0. It runs offline, on the processor.
 VOICE := https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-en_US-joe-medium.tar.bz2
@@ -35,6 +36,11 @@ LOW_MEMORY = $(shell nvidia-smi --query-gpu=memory.free --format=csv,noheader,no
 run: build carl voice
 	mkdir -p Saved/Logs; Binaries/carl-player >Saved/Logs/carl.log 2>&1 &
 	$(GAME) $(if $(LOW_MEMORY),$(LIGHT))
+
+# The whole game, from the hospital on, with a save of its own. VISIT=-fresh starts another visit.
+hospital: build carl voice
+	go build -o Binaries/bedside ./Tools/bedside
+	Binaries/bedside $(VISIT)
 
 editor: build
 	"$(BIN)/UnrealEditor" "$(PROJECT)"

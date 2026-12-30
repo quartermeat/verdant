@@ -168,6 +168,8 @@ def stage(args):
                         ignore=lambda _folder, names: {"Saved"} & set(names))
         game = dest / "Verdant"
         copy_file(world, game / "World/planet.json")
+        for name in ("bosses.json", "hospital.json", "HospitalStayed.pcm"):
+            copy_file(regular(ROOT / "World" / name, name), game / "World" / name)
         shutil.copytree(voice, game / "Voice")
         for p in files_under(lib):
             copy_file(p, game / "Offline/lib" / p.relative_to(lib))

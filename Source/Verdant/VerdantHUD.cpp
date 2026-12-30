@@ -5,6 +5,7 @@
 #include "Engine/GameViewportClient.h"
 #include "Framework/Application/SlateApplication.h"
 #include "GameFramework/PlayerController.h"
+#include "HAL/FileManager.h"
 #include "HAL/PlatformMisc.h"
 #include "HAL/PlatformProcess.h"
 #include "Misc/FileHelper.h"
@@ -29,6 +30,16 @@ namespace
 {
     /** Two cells side by side of the owner's desktop grid. The game opens at this size and never gets smaller. */
     constexpr int32 LeastWidth = 1718, LeastHeight = 696;
+}
+
+bool AVerdantHUD::KeepWide()
+{
+#if PLATFORM_LINUX
+    const TSharedPtr<SWindow> Window = GEngine->GameViewport ? GEngine->GameViewport->GetWindow() : nullptr;
+    if (!Window || !Window->GetNativeWindow()) return false;
+    SDL_SetWindowMinimumSize(static_cast<struct SDL_Window*>(Window->GetNativeWindow()->GetOSWindowHandle()), LeastWidth, LeastHeight);
+#endif
+    return true;
 }
 
 /** An invisible sheet over the game. A click or Escape asks for the mouse back. */
@@ -119,21 +130,42 @@ void AVerdantHUD::GrabMouse()
     if (PlayerOwner) PlayerOwner->SetInputMode(FInputModeGameOnly());
 }
 
+FString AVerdantHUD::WordsPath() const { return FPlatformMisc::GetEnvironmentVariable(TEXT("XDG_RUNTIME_DIR")) / TEXT("verdant-words.txt"); }
+
 void AVerdantHUD::Voice(const TCHAR* Command)
 {
-    FProcHandle Process = FPlatformProcess::CreateProc(TEXT("/usr/bin/env"), *FString::Printf(TEXT("voxtype record %s"), Command), true, true, true, nullptr, 0, nullptr, nullptr);
+    const bool bStart = FCString::Strcmp(Command, TEXT("start")) == 0, bCancelled = FCString::Strcmp(Command, TEXT("cancel")) == 0;
+    if (bStart || bCancelled) IFileManager::Get().Delete(*WordsPath(), false, false, true);
+    const FString Line = FString::Printf(TEXT("voxtype record %s"), Command) + (bStart ? FString::Printf(TEXT(" \"--file=%s\""), *WordsPath()) : FString());
+    FProcHandle Process = FPlatformProcess::CreateProc(TEXT("/usr/bin/env"), *Line, true, true, true, nullptr, 0, nullptr, nullptr);
     FPlatformProcess::CloseProc(Process);
-    bTalking = FCString::Strcmp(Command, TEXT("start")) == 0;
+    bTalking = bStart;
     bHandsFree = false;
-    if (FCString::Strcmp(Command, TEXT("cancel")) == 0) CancelledAt = GetWorld()->GetRealTimeSeconds();
+    if (bStart) { bAwaitingWords = true; BusyAt = GetWorld()->GetRealTimeSeconds(); }
+    if (bCancelled) { bAwaitingWords = false; CancelledAt = GetWorld()->GetRealTimeSeconds(); }
     UE_LOG(LogTemp, Display, TEXT("Voice %s"), Command);
+}
+
+void AVerdantHUD::TickWords(double Now)
+{
+    if (!bAwaitingWords) return;
+    if (bVoiceBusy || bTalking) { BusyAt = Now; return; }
+    FString Words;
+    FFileHelper::LoadFileToString(Words, *WordsPath(), FFileHelper::EHashOptions::None, FILEREAD_Silent);
+    Words = Words.Replace(TEXT("\n"), TEXT(" ")).TrimStartAndEnd().Left(400);
+    // Silence leaves no words, so stop waiting soon after Voxtype is done.
+    if (Words.IsEmpty() && Now - BusyAt < 2) return;
+    bAwaitingWords = false;
+    IFileManager::Get().Delete(*WordsPath(), false, false, true);
+    UE_LOG(LogTemp, Display, TEXT("Voice gave %d letters"), Words.Len());
+    if (ACompanion* Carl = GetCarl(); Carl && !Words.IsEmpty()) Carl->Tell(Words);
 }
 
 void AVerdantHUD::TickTalkKey(double Now)
 {
     if (bTalking && !FSlateApplication::Get().IsActive())
     {
-        // Voxtype types into whatever has focus, so words must not land in another program.
+        // Whoever turns to another program is no longer talking to Carl.
         Voice(TEXT("cancel"));
         return;
     }
@@ -157,14 +189,7 @@ void AVerdantHUD::Tick(float DeltaSeconds)
     Super::Tick(DeltaSeconds);
     if (!PlayerOwner) return;
     const double Now = GetWorld()->GetRealTimeSeconds();
-#if PLATFORM_LINUX
-    if (!bSized && GEngine->GameViewport)
-        if (const TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow(); Window && Window->GetNativeWindow())
-        {
-            bSized = true;
-            SDL_SetWindowMinimumSize(static_cast<struct SDL_Window*>(Window->GetNativeWindow()->GetOSWindowHandle()), LeastWidth, LeastHeight);
-        }
-#endif
+    if (!bSized) bSized = KeepWide();
     // A mind that got lost in thought must not hold the game.
     if (ACompanion* Carl = GetCarl(); Carl && Carl->ThinkingFor() > 5) Carl->SetThinking(false);
     // Voxtype, the desktop's dictation, publishes its state and then types what it heard into the focused window.
@@ -181,14 +206,15 @@ void AVerdantHUD::Tick(float DeltaSeconds)
         bVoiceBusy = !State.IsEmpty() && State != TEXT("idle");
         bVoiceReady = !State.IsEmpty();
         if (State == TEXT("idle") && Now - TalkAt > 1) bTalking = false;
-        // The box opens once speaking ends, so the player can keep walking while talking.
-        if (bWasListening && !bListening && bHere && Now - CancelledAt > 1) OpenChat(true);
+        // Dictation from Voxtype's own key is typed, so it needs a box. Words spoken with T don't.
+        if (bWasListening && !bListening && bHere && !bAwaitingWords && Now - CancelledAt > 1) OpenChat(true);
         if (bWasBusy && !bVoiceBusy) ChangedAt = Now;
+        TickWords(Now);
     }
     if (!Panel)
     {
         if (bGrab) { GrabMouse(); return; }
-        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape)) { if (bTalking) Voice(TEXT("cancel")); else FreeMouse(); return; }
+        if (PlayerOwner->WasInputKeyJustPressed(EKeys::Escape)) { if (bTalking || bAwaitingWords) Voice(TEXT("cancel")); else FreeMouse(); return; }
         if (!Veil) TickTalkKey(Now);
         if (Panel) return;
         if (PlayerOwner->WasInputKeyJustPressed(EKeys::Enter) || PlayerOwner->WasInputKeyJustPressed(EKeys::MouseScrollUp)) OpenChat(false);

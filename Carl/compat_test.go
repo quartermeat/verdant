@@ -67,7 +67,7 @@ func TestGenerationRoutes(t *testing.T) {
 				}
 				return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 			})}
-			move, err := choose(state{}, nil, true, "")
+			move, err := choose(state{}, nil, true, "", "")
 			if err != nil || !generated || move["action"] != "wait" || move["say"] != "I will wait." {
 				t.Fatalf("%v %v", move, err)
 			}

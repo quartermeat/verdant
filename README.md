@@ -8,9 +8,11 @@ A lush alien world to wander in first person, built with Unreal Engine 5.9 on Li
 
 See [release verification](docs/RELEASE.md) to identify a binary, check a download or prepare a tagged Linux archive.
 
+**[The bedside](docs/HOSPITAL-PREVIEW.md)** — The game now opens in a hospital room. Stay with Carl until you fall asleep, and you wake in his world.
+
 **Core design principle — [Carl stays with you](docs/CARL.md).** The goal is to ship Carl with the game, playable offline, with memories and progression you share across adventures. The [F-16 simulator draft](docs/F16-CONCEPT.md) explores your next world together. The sections below describe the current build.
 
-Run `make assets` once to generate the materials, then `make run` to play. It uses lighter graphics when less than 8 GB of graphics memory is free.
+Run `make assets` once to generate the materials, then `make hospital` to play the whole game from its opening, or `make run` to go straight to the planet. Both use lighter graphics when less than 8 GB of graphics memory is free.
 
 | Action | Keyboard | Mouse only | Gamepad |
 |---|---|---|---|
@@ -155,7 +157,7 @@ You and Carl share one pack: whatever either of you gathers, both can pour, buil
 
 Carl is a small robot who plays beside you, and talking is how you play with him. Tell him what you want in plain words: "get me some Rose Quartz", "mine this one" while aiming at it, "stay with me", "wait there". He answers and acts in about 3 seconds, even in the middle of a task, and what you ask comes before his own plans.
 
-T works only while the game has focus, by running `voxtype record`; Scroll Lock still works everywhere. Spoken words send themselves. The game watches Voxtype's state, opens the chat when you stop speaking and sends what it types. Escape or a right click cancels. He has the same speed, reach and mining tool as you, and his own pack. His local language model makes every choice; nothing is scripted except how his body walks and mines.
+T works only while the game has focus, by running `voxtype record`; Scroll Lock still works everywhere. Spoken words send themselves. With T, Voxtype hands them to the game in a private file, so no box opens, you can keep moving, and no key you press can change them. Escape cancels. With Scroll Lock, Voxtype types, so the chat box opens until the words are sent; Escape or a right click cancels. He has the same speed, reach and mining tool as you, and his own pack. His local language model makes every choice; nothing is scripted except how his body walks and mines.
 
 - `make run` brings him along. His model must already be loaded on port 11439. His program never loads it, because it could take the game's graphics memory.
 - `Carl/main.go` is his mind and `Source/Verdant/Companion.cpp` is his body. The mind reads `GET /state` and sends one move to `POST /act` on `127.0.0.1:8777`. `POST /photo` saves a picture to `Saved/photo.png`.
@@ -169,6 +171,8 @@ T works only while the game has focus, by running `voxtype record`; Scroll Lock 
 ## Changing the world while you play
 
 Edit and save [World/planet.json](World/planet.json). The running game checks it four times a second and rebuilds only the sections that changed. A file with a mistake is ignored, and the current world stays.
+
+[World/bosses.json](World/bosses.json) holds the numbers of the three boss fights, and works the same way, even in the middle of a fight. Whatever is half full stays half full. A number outside its safe range is pulled back into it, a missing one gets its usual value, and the log says what changed.
 
 Distances are in centimetres; colours are linear RGB. C++ changes need `make build` and a relaunch.
 

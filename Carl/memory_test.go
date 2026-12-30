@@ -164,7 +164,7 @@ func TestInterruptSlowModel(t *testing.T) {
 		}
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(body))}, nil
 	})}
-	if _, err := choose(state{Session: "a", RequestID: 8}, nil, true, ""); !errors.Is(err, context.Canceled) {
+	if _, err := choose(state{Session: "a", RequestID: 8}, nil, true, "", ""); !errors.Is(err, context.Canceled) {
 		t.Fatal(err)
 	}
 }

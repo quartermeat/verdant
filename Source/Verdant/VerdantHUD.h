@@ -8,6 +8,8 @@ class AVerdantHUD : public AHUD
 {
     GENERATED_BODY()
 public:
+    /** Keeps the desktop from squeezing the window below two cells. False until there is a window. */
+    static bool KeepWide();
     AVerdantHUD();
     virtual void DrawHUD() override;
     virtual void Tick(float DeltaSeconds) override;
@@ -27,6 +29,10 @@ private:
     /** Runs Voxtype's own command: start, stop or cancel. Its Scroll Lock key works as before. */
     void Voice(const TCHAR* Command);
     void TickTalkKey(double Now);
+    /** Where Voxtype writes what was said with T. No keys are typed, so none can mix with the words. */
+    FString WordsPath() const;
+    /** Sends those words to Carl once Voxtype has finished with them. */
+    void TickWords(double Now);
     /** Shows what the pack just gained or lost, for a few seconds. Otherwise nothing: Carl can be asked. */
     /** Amounts the player has just changed. What Carl brings in meanwhile stays off the screen. */
     void DrawPack(const class AWanderer& Walker, bool bWatching, UFont* Font, float Unit);
@@ -43,7 +49,9 @@ private:
     bool bByVoice = false, bListening = false, bVoiceBusy = false, bVoiceReady = false;
     /** T started this recording; bHandsFree after a tap, when a second tap sends. */
     bool bTalking = false, bHandsFree = false;
-    double TalkAt = 0, CancelledAt = -10;
+    /** From pressing T until its words are sent, cancelled or found to be none. */
+    bool bAwaitingWords = false;
+    double TalkAt = 0, CancelledAt = -10, BusyAt = 0;
     double OpenedAt = 0, ChangedAt = 0;
     float UntilVoice = 0;
     struct FSeen { float Amount = 0; double At = -100; };
