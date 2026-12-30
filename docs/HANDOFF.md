@@ -1,5 +1,9 @@
 # Verdant handoff
 
+## Linux release traceability · v0.16.1
+
+Use [release verification](RELEASE.md) for tagged builds, binary identity, archive checks and the pre-publication checklist. Game and companion versions are embedded at compile time. The generated GitHub notes compare with the preceding tag. The first comparison uses the local v0.16.0 campaign baseline. This workflow does not publish or grant redistribution rights.
+
 ## Stonehenge · v0.16.0 · December 28, 2026
 
 Read the [play guide](STONEHENGE.md) first. With Pour, Set and Lift already unlocked, try asking Carl “What should we do at the Water arch?” A fresh pair can learn the route through Two Stones, Scales and Windbreak before practicing in the Bell Yard. The remaining draft rooms depend on playtesting. No extra boss flags are required to continue an older save.

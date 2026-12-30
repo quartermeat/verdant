@@ -408,6 +408,14 @@ func inputLocked() bool {
 }
 
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "--version" {
+		info, err := versionJSON(releaseInfoB64)
+		if err != nil {
+			log.Fatal(err)
+		}
+		fmt.Println(info)
+		return
+	}
 	if model == "" {
 		log.Fatal("VERDANT_MODEL_PORT must be a decimal port between 1 and 65535")
 	}

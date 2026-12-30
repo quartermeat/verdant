@@ -7,11 +7,11 @@ Test each staged build before using it for offline play.
 
 ## Cook and stage
 
-1. Run `python3 Tools/offline.py cook-command --output /tmp/verdant-cook` to
-   print the UE Shipping BuildCookRun command. Run it from the project
-   worktree, with no concurrent UE build. Find the resulting directory containing
-   `Verdant.sh` and the game binary in `Verdant/Binaries/Linux`. Pass the
-   directory containing the shell script as `--cooked`. Run the staging tool
+1. Build Shipping through the [tagged release workflow](../docs/RELEASE.md).
+   The release tool provides mandatory embedded metadata and stages the result.
+   The standalone cook-command output is a reference for engine options only.
+   For staging diagnostics with an existing cooked build, pass the
+   directory containing `Verdant.sh` as `--cooked`. Run the staging tool
    from the matching source revision. It copies the source `World/planet.json`
    directly into `Verdant/World/` because Verdant reads it via `ProjectDir`.
    Unreal's extra non-UFS directory setting is relative to `Content/`.

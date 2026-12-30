@@ -6,6 +6,8 @@ A lush alien world to wander in first person, built with Unreal Engine 5.9 on Li
 
 **[Stonehenge campaign](docs/STONEHENGE.md)** — Learn Lift in the Bell Yard, then bring the Water, Garden and Wind arches back to life. See [offline build instructions](Tools/offline-README.md) for the separate Linux packaging workflow.
 
+See [release verification](docs/RELEASE.md) to identify a binary, check a download or prepare a tagged Linux archive.
+
 **Core design principle — [Carl stays with you](docs/CARL.md).** The goal is to ship Carl with the game, playable offline, with memories and progression you share across adventures. The [F-16 simulator draft](docs/F16-CONCEPT.md) explores your next world together. The sections below describe the current build.
 
 Run `make assets` once to generate the materials, then `make run` to play. It uses lighter graphics when less than 8 GB of graphics memory is free.
