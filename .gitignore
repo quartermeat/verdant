@@ -5,3 +5,4 @@
 *.sln
 *.code-workspace
 /Voice/
+__pycache__/
