@@ -1,6 +1,6 @@
 # The bedside · hospital campaign preview
 
-Merged in v0.17.0. Play it with `make hospital`. The save is kept in `Saved/Bedside/default`, and `make hospital VISIT=-fresh` starts another visit. A new visit waits at an opening screen until you press Start.
+Merged in v0.17.0. Play it with `make hospital`. The save is kept in `Saved/Bedside/default`, and `make hospital VISIT=-fresh` starts another visit. A new visit waits at an opening screen until you press Start. Escape returns to that screen until you wake in Verdant.
 
 This opt-in editor preview starts before the familiar world. The player loves Carl. He has been declared brain dead. During the visit, two researchers arrive and explain that Carl had previously consented to a classified study. The player can stay with him or leave. The journey into his mind is fictional. Nothing the player does in the room changes the diagnosis.
 

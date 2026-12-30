@@ -24,7 +24,7 @@ Run `make assets` once to generate the materials, then `make hospital` to play t
 | Jump | Space | right button | A |
 | Watch Carl, or return | C | middle button | Y |
 | Talk to Carl | hold T and speak, or tap T to start and again to send; Enter to type | scroll up, then click to send | |
-| Free the mouse | Escape | | |
+| Free the mouse, or return to the start screen while in the hospital | Escape | | |
 
 The window opens at 1718×696, two cells side by side on the desktop grid, and can grow but never shrink below that.
 

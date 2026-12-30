@@ -345,6 +345,10 @@ func supervise(ctx context.Context, game *child, addr *net.TCPAddr, carl, root s
 				if strings.Contains(line, "LogBedside: Display: LEAVE crossed") {
 					left = true
 				}
+				// Escape during the credits starts the visit over.
+				if strings.Contains(line, "LogBedside: Display: TITLE") {
+					left = false
+				}
 				if strings.Contains(line, "LogBedside: Display: RESUME Verdant") || strings.Contains(line, "LogBedside: Display: READY Verdant") {
 					if !awake {
 						deadline = time.Now().Add(30 * time.Second)

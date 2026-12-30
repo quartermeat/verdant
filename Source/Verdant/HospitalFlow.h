@@ -14,6 +14,7 @@ public:
     AHospitalVisitor();
     void Walk(APlayerController& PC, float Seconds);
     void Sit(APlayerController& PC);
+    void Arrive(APlayerController& PC);
     bool bSeated = false;
 
 private:
@@ -59,6 +60,9 @@ private:
     /** The room waits, still, until the player presses Start. */
     void Title(float Seconds);
     void Begin();
+    /** Back to the start of the visit. Escape does this until the player wakes. */
+    void ShowTitle();
+    int32 Rewinds = 0;
     void Bedside(float Seconds);
     void Caption(const FString& Words, float Y, float Scale);
     void SleepBar(float Remaining, float Unit);

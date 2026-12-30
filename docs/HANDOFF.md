@@ -4,6 +4,7 @@
 
 The owner wants to play the whole game from the hospital on, until they say otherwise: `make hospital`. "This is amazing."
 
+- **Escape (v0.18.0)** returns to the start screen until the player wakes. In Verdant it frees the mouse, as before. Checked with simulated key presses during the visit and the credits (`-BedsideProbe=escape`).
 - **Hospital opening.** [Guide](HOSPITAL-PREVIEW.md). Title screen, Start button, 110 seconds at the bedside, then Verdant. Walking out of the door ends the game with the credits. The owner has played both endings.
 - **Live fights.** `World/bosses.json` holds the Warden's, the Husk's and the Drift's numbers and is read during a fight. `World/hospital.json` works the same way.
 - **Voice.** Holding T sends the words straight to Carl, with no chat box that keys could change. The owner tried it: "That was beautiful."

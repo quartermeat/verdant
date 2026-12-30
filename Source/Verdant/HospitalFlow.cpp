@@ -69,6 +69,13 @@ namespace BedsideFlow
             && PrivateFile(Path) && PrivateFile(Path + TEXT(".new")) && PrivateFile(Memory);
     }
 
+    /** A test's finger on a real key. */
+    void Press(APlayerController& PC, const FKey& Key)
+    {
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Pressed, 1));
+        PC.InputKey(FInputKeyEventArgs::CreateSimulated(Key, IE_Released, 0));
+    }
+
     void Stop(const TCHAR* Why)
     {
         UE_LOG(LogBedside, Error, TEXT("Hospital preview stopped: %s"), Why);
@@ -120,6 +127,14 @@ void AHospitalVisitor::Sit(APlayerController& PC)
     bSeated = true;
 }
 
+void AHospitalVisitor::Arrive(APlayerController& PC)
+{
+    SetActorLocation(BedsideFlow::Entry);
+    Eyes->SetRelativeLocation(FVector(0, 0, 77));
+    PC.SetControlRotation((FVector(108, 30, 108) - FVector(-236, -118, 163)).Rotation());
+    bSeated = false;
+}
+
 void AHospitalVisitor::Walk(APlayerController& PC, float Seconds)
 {
     const auto Stick = [&PC](const FKey& Key)
@@ -164,7 +179,7 @@ void AHospitalFlowHUD::Enter(AVerdantGameMode& Mode)
 {
     if (Phase != EVisit::Waiting || IsEngineExitRequested()) return;
     FParse::Value(FCommandLine::Get(), TEXT("-BedsideProbe="), Probe);
-    if (!Probe.IsEmpty() && Probe != TEXT("stay") && Probe != TEXT("leave") && Probe != TEXT("early"))
+    if (!Probe.IsEmpty() && Probe != TEXT("stay") && Probe != TEXT("leave") && Probe != TEXT("early") && Probe != TEXT("escape"))
     {
         BedsideFlow::Stop(TEXT("Unknown probe"));
         return;
@@ -179,12 +194,7 @@ void AHospitalFlowHUD::Enter(AVerdantGameMode& Mode)
     ReadTuning();
     // Nobody is there to press Start in a test.
     if (!Probe.IsEmpty() || FApp::IsUnattended()) Phase = EVisit::Bedside;
-    else
-    {
-        Phase = EVisit::Title;
-        PlayerOwner->SetShowMouseCursor(true);
-        PlayerOwner->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
-    }
+    else ShowTitle();
     UE_LOG(LogBedside, Display, TEXT("ENTER visitor active, Carl and game HUD withheld"));
 }
 
@@ -229,13 +239,26 @@ void AHospitalFlowHUD::ReadTuning()
     UE_LOG(LogBedside, Display, TEXT("TUNING %.2f seconds, %.0f width, %d captions"), Tuning.Duration, Tuning.Width, Tuning.Lines.Num());
 }
 
+void AHospitalFlowHUD::ShowTitle()
+{
+    Phase = EVisit::Title;
+    PhaseTime = Fraction = 0;
+    Visitor->Arrive(*PlayerOwner);
+    PlayerOwner->FlushPressedKeys();
+    PlayerOwner->SetShowMouseCursor(true);
+    PlayerOwner->SetInputMode(FInputModeGameAndUI().SetHideCursorDuringCapture(false));
+    UE_LOG(LogBedside, Display, TEXT("TITLE waits for Start"));
+}
+
 void AHospitalFlowHUD::Title(float Seconds)
 {
     if (!Room->HasActorBegunPlay() || !People->HasActorBegunPlay()) return;
     if ((PollIn -= Seconds) <= 0) { PollIn = .25f; ReadTuning(); }
     Room->Present(0);
+    Room->CloseDoor(0);
     Room->Seated(false);
     People->Present(0);
+    if (Probe == TEXT("escape") && PhaseTime > .5f) BedsideFlow::Press(*PlayerOwner, EKeys::Enter);
     float X = 0, Y = 0;
     bOverButton = Button.bIsValid && PlayerOwner->GetMousePosition(X, Y) && Button.IsInside(FVector2D(X, Y));
     if (bOverButton && PlayerOwner->WasInputKeyJustPressed(EKeys::LeftMouseButton)) { Begin(); return; }
@@ -262,7 +285,8 @@ void AHospitalFlowHUD::Bedside(float Seconds)
     // Apply edits to the remaining pace without rewinding any performed cues.
     Fraction = FMath::Min(1.f, Old + Seconds / (Probe.IsEmpty() ? float(Tuning.Duration) : 6.f));
     const auto Crossed = [Old, this](float At) { return Old < At && Fraction >= At; };
-    if ((Probe == TEXT("leave") && Crossed(.63f)) || (Probe == TEXT("early") && Crossed(.1f)))
+    if (Probe == TEXT("escape") && Rewinds == 0 && Crossed(.5f)) BedsideFlow::Press(*PlayerOwner, EKeys::Escape);
+    if (((Probe == TEXT("leave") || (Probe == TEXT("escape") && Rewinds == 1)) && Crossed(.63f)) || (Probe == TEXT("early") && Crossed(.1f)))
     {
         for (int32 Step = 0; Step < 18; ++Step)
         {
@@ -312,6 +336,13 @@ void AHospitalFlowHUD::Tick(float DeltaSeconds)
     if (!PlayerOwner || IsEngineExitRequested()) return;
     if (!bSized) bSized = AVerdantHUD::KeepWide();
     PhaseTime += DeltaSeconds;
+    if (Probe == TEXT("escape") && Rewinds == 1 && Phase == EVisit::Leaving && PhaseTime > 1) BedsideFlow::Press(*PlayerOwner, EKeys::Escape);
+    if ((Phase == EVisit::Bedside || Phase == EVisit::Leaving || Phase == EVisit::Sleep) && PlayerOwner->WasInputKeyJustPressed(EKeys::Escape))
+    {
+        ++Rewinds;
+        ShowTitle();
+        return;
+    }
     switch (Phase)
     {
     case EVisit::Waiting: return;
@@ -375,7 +406,7 @@ void AHospitalFlowHUD::Tick(float DeltaSeconds)
         if (PhaseTime >= 5)
         {
             APlayerController* PC = PlayerOwner;
-            const bool bDone = Probe == TEXT("stay");
+            const bool bDone = Probe == TEXT("stay") || Probe == TEXT("escape");
             PC->FlushPressedKeys();
             PC->ClientSetHUD(AVerdantHUD::StaticClass());
             if (!PC->GetHUD<AVerdantHUD>()) { BedsideFlow::Stop(TEXT("HUD handoff failed")); return; }

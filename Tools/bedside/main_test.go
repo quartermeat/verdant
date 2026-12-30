@@ -64,6 +64,10 @@ func fakeEditor() {
 		fmt.Fprintln(log, "LogBedside: Display: CREDITS complete")
 		return
 	}
+	if mode == "escape" {
+		fmt.Fprintln(log, "LogBedside: Display: LEAVE crossed doorway")
+		fmt.Fprintln(log, "LogBedside: Display: TITLE waits for Start")
+	}
 	l, err := net.Listen("tcp4", "127.0.0.1:"+port)
 	require(err == nil, "listener")
 	defer l.Close()
@@ -127,7 +131,7 @@ func fixture(t *testing.T, mode string) string {
 }
 
 func TestVisit(t *testing.T) {
-	for _, mode := range []string{"stay", "resume", "leave", "cancel"} {
+	for _, mode := range []string{"stay", "resume", "leave", "escape", "cancel"} {
 		t.Run(mode, func(t *testing.T) {
 			root := fixture(t, mode)
 			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
